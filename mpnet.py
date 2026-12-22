@@ -1,6 +1,6 @@
 """FunkeyReborn multiplayer networking: host a server, join one, find servers on the local network.
 
-Terraria-like model:  one player HOSTS (own PC, a port, an optional password, a player limit) and friends JOIN
+Model:  one player HOSTS (own PC, a port, an optional password, a player limit) and friends JOIN
 with the host's address.  The game itself always talks to its own launcher through a websocket (Ruffle in the
 browser cannot open raw sockets); the launchers talk to each other with the plain TCP protocol below, which
 carries the game's own Arkone stream (XML messages ended by a NUL byte) untouched.
