@@ -271,14 +271,18 @@ class NetServer:
             if x.user and x.user['name'].lower() == n: return x
         return None
 
+    def _force_close(s, x):
+        """close the connection and forget the session at once (on Windows shutdown() does not wake the reader thread)"""
+        try: x.closer()
+        except OSError: pass
+        with s.lock: s.conns.pop(x, None)
+        s.hub.drop(x)
+
     def kick(s, name):
         x = s.find_session(name)
         if not x: return False
-        cl = getattr(x, 'closer', None)
-        if cl:
-            try: cl()
-            except OSError: pass
-            return True
+        if getattr(x, 'closer', None):
+            s._force_close(x); return True
         return False                  # the host's own local session cannot be kicked
 
     def ban(s, who):
@@ -287,7 +291,7 @@ class NetServer:
         if re.match(r'^\d+\.\d+\.\d+\.\d+$', who):
             if who not in s.cfg['banned_ips']: s.cfg['banned_ips'].append(who)
             for x in list(s.hub.sessions):
-                if getattr(x, 'ip', '') == who and getattr(x, 'closer', None): x.closer()
+                if getattr(x, 'ip', '') == who and getattr(x, 'closer', None): s._force_close(x)
         else:
             if who.lower() not in [b.lower() for b in s.cfg['banned_names']]: s.cfg['banned_names'].append(who)
             s.kick(who)

@@ -104,7 +104,11 @@ class Hub:
         return x
 
     def drop(s, x):
-        with s.lock: s.sessions.discard(x)
+        """remove a session; safe to call twice (a kick drops it at once, the reader thread drops it again when it wakes up)"""
+        with s.lock:
+            if x.dead: return
+            x.dead = True
+            s.sessions.discard(x)
         x.closed()
 
 class Session:
@@ -114,6 +118,7 @@ class Session:
         s.user = None
         s.guest = False
         s.board = None            # MP board id the player is in
+        s.dead = False
         s.closer = None           # transport hook: closes the connection (kick)
         s.ip = ''; s.since = 0
 
