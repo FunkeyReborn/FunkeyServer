@@ -135,6 +135,7 @@ try:
     B.send('<jn t="2"><pr f="40002" dl="0| | "/></jn>' + R); r = B.recv(4)
     check('Carol sees both players', r and sum(x.count('<pr ') for x in r) >= 4 and any('<on id=' in x for x in r), r)
     r = A.recv(3); check('Alice is told Carol arrived', any('<pj><pr f="40002"' in x for x in r) and any('<on id=' in x for x in r), r)
+    A.recv(9, timeout=0.6); B.recv(9, timeout=0.6)      # late arrival messages (slow CI machines)
     A.send('<ms m="hello lobby"/>' + R); ra = A.recv(); rb = B.recv()
     check('message reaches everybody', ra and rb and 'n="Alice" m="hello lobby"' in ra[0] and 'n="Alice" m="hello lobby"' in rb[0], (ra, rb))
     B.send('<mv x="10" y="20"/>' + R); r = A.recv(); check('world sync relayed with sender id', r and '<mv x="10" y="20" id=' in r[0], r)
