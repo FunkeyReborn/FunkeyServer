@@ -13,3 +13,4 @@ jobs:
         with: { python-version: '${{ matrix.python }}' }
       - run: python tests/test_protocol.py
       - run: python tests/test_standalone.py
+      - run: python tests/test_plugins.py

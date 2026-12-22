@@ -22,12 +22,20 @@ def main(argv=None):
     ap.add_argument('--host-name', default='a1.mattel.com', help='server name the game is told to use for its other services')
     ap.add_argument('--no-discovery', action='store_true', help='do not answer LAN discovery broadcasts')
     ap.add_argument('--no-console', action='store_true', help='no admin console on stdin (services, Docker)')
+    ap.add_argument('--plugins', action='append', default=[], metavar='DIR', help='folder of server plugins (.py); can be repeated. Always loaded: ./plugins and <data>/plugins')
     ap.add_argument('--debug', action='store_true', help='log every message')
     a = ap.parse_args(argv)
 
     def log(*x): print(time.strftime('%H:%M:%S'), *x, flush=True)
     os.makedirs(a.data, exist_ok=True)
     hub = mpserver.Hub(a.data, host=a.host_name, port=a.port or mpnet.DEFAULT_PORT, log=log, debug=a.debug)
+    import fkplugins
+    folders = list(a.plugins) + [os.path.join(os.getcwd(), 'plugins'), os.path.join(a.data, 'plugins')]
+    seen = []
+    for d in folders:
+        d = os.path.abspath(d)
+        if d not in seen: seen.append(d)
+    fkplugins.load_plugins(hub, seen, os.path.join(a.data, 'plugin_data'))
     cfg = mpnet.ServerConfig(os.path.join(a.data, 'server.json'))
     for k, v in (('port', a.port), ('name', a.name), ('motd', a.motd), ('password', a.password), ('max_players', a.max_players)):
         if v is not None: cfg[k] = v

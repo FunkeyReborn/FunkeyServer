@@ -36,12 +36,17 @@ Or `Start_Server.bat` / `./start_server.sh`. The data folder (`./data`) is creat
 --max-players N      player limit (default 8)
 --data DIR           where accounts and profiles live
 --no-console         no admin console (service, Docker)
+--plugins DIR        folder of server plugins (repeatable; ./plugins and <data>/plugins are always loaded)
 --debug              log every message
 ```
 
 Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, `banlist`, `motd`, `name`, `password`, `max`, `guests on|off`, `whitelist on|off|add|remove|list`, `info`, `stop`. All settings are also in `data/server.json`.
 
 Docker: `docker build -t funkeyserver . && docker run -p 7777:7777 -v $PWD/data:/data funkeyserver`
+
+## Plugins
+
+Drop a Python file in `plugins/` and restart: it can answer its own messages (scoreboards, gifts, mini-games…). A mod talks to it with `ModAPI.net` from the [SDK](https://github.com/FunkeyReborn/SDK). See [docs/PLUGINS.md](docs/PLUGINS.md) and `examples/plugins/`.
 
 ## One port, three kinds of client
 
@@ -62,6 +67,7 @@ The game connects to `a1.mattel.com` port 80. Run `funkeyserver.py --port 80` (a
 ```
 py tests/test_protocol.py      # protocol, accounts, chat, trunk, bans (throw-away server)
 py tests/test_standalone.py    # starts funkeyserver.py and talks raw / WebSocket / FKR1
+py tests/test_plugins.py       # server plugins: loading, isolation, storage
 ```
 
 ## Credits and license

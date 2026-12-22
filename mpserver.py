@@ -56,6 +56,11 @@ class Hub:
         s.games['10'] = Trunk(s)
         s.games['2'] = Chat(s)
 
+    def fire_login(s, sess):
+        for p in getattr(s, 'plugins', ()):
+            try: p.on_login(sess)
+            except Exception as e: s.log('plugin %s on_login failed: %r' % (p.id, e))
+
     # ------------------------------------------------------------ accounts
     def _load(s):
         try:
@@ -177,6 +182,7 @@ class Session:
         s.guest = True
         s.user = {'id': str(900000 + n), 'name': 'Guest%d' % n, 'pw': '', 'friends': [], 'status': 0}
         s.send(xml('a_lgu', r='0', u=s.user['id'], n=s.user['name'], p='', s=SERVICE_ID))
+        s.hub.fire_login(s)
 
     def cmd_a_lru(s, el, parts):
         name = el.get('n', ''); pw = el.get('p', '')
@@ -191,6 +197,7 @@ class Session:
             if not u.get('pw', '').startswith('pbkdf2$'): u['pw'] = hash_pw(pw); s.hub._save_users()    # upgrade an old account
             s.send(xml('a_lru', r='0', u=u['id'], n=u['name'], p=pw, s=SERVICE_ID))
             s.hub.log('mp: login', u['name'])
+            s.hub.fire_login(s)
         else:
             s.hub.log('mp: login refused', name, 'code', code)
             s.send(xml('a_lru', r=str(code), s=SERVICE_ID))
