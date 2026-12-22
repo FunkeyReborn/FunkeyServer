@@ -15,7 +15,7 @@ It is the server of [FunkeyReborn](https://github.com/FunkeyReborn/FunkeyReborn)
 | 10 Trunk | Angus' Lab shop: familiars, jammers, moods, cleaning stations, 491 items, transactions. Everything is free |
 | 12 Dominoes | Lillytadd's dominoes, against FunkeyBot |
 
-Not implemented: Jongg, Rainbow Shootout, Boxing, Soccer, Billiards, the HTTP "galaxy" side (postcards, update files). Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Not implemented: the seven other multiplayer games (Rock 'Em Sock 'Em Sprocket, Bombastic Billiards, Jongg Challenge, Rainbow Shootout, Funkey Fighters, Sushi Showdown, Rasteroids) and the HTTP "galaxy" side (postcards, update files). The other 41 games are single-player. Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 Accounts are stored with salted PBKDF2 hashes (`data/users.json`); profiles are plain files in `data/profiles/<name>/`.
 
