@@ -1,4 +1,4 @@
-"""FunkeyServer - a standalone local server for U.B. Funkeys (Arkone protocol).  Pure Python 3.8+, no dependency.
+"""FunkeyServer - a standalone local server for U.B. Funkeys (Arkone protocol).  Pure Python 3.10+, no dependency.
 
     py funkeyserver.py                         start with ./data and the default port (7777)
     py funkeyserver.py --port 80 --name Home   see --help for everything

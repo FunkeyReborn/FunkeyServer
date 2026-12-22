@@ -1,6 +1,6 @@
 # FunkeyServer
 
-A small, standalone **local server for U.B. Funkeys** (the *Arkone* protocol). Pure Python 3.8+, **no dependency**, no database, no game files needed.
+A small, standalone **local server for U.B. Funkeys** (the *Arkone* protocol). Pure Python 3.10+, **no dependency**, no database, no game files needed.
 
 It is the server of [FunkeyReborn](https://github.com/FunkeyReborn/FunkeyReborn), cut out so that any other project can use it: a launcher, a web build, a fan client, or the original game redirected to your own machine.
 
