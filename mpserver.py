@@ -45,6 +45,7 @@ class Hub:
         s.next_id = 1000
         s.next_guest = 1
         s.games = {}                      # plugin id -> Game plugin instance
+        s.auto_register = False           # single-player local server: any login that would fail becomes a new account or a guest session
         s.policy = None                   # optional: login_ok(name, session), guest_ok(session) (see mpnet.NetServer)
         os.makedirs(datadir, exist_ok=True)
         s.path = os.path.join(datadir, 'users.json')
@@ -84,10 +85,12 @@ class Hub:
         json.dump({'users': d, 'next_id': s.next_id}, open(tmp, 'w', encoding='utf-8'), indent=1)
         os.replace(tmp, s.path)
 
-    def register(s, name, pw, **extra):
-        """-> (code, user).  0 ok, 1 name already taken, 2 bad name"""
+    def register(s, name, pw, any_name=False, **extra):
+        """-> (code, user).  0 ok, 1 name already taken, 2 bad name.  any_name: profile names of the local game (short, spaces, accents)"""
         name = (name or '').strip()
-        if not re.match(r'^[A-Za-z0-9_\-]{3,16}$', name): return 2, None
+        if any_name: ok = re.match(r"^\w[\w .'\-]{0,23}$", name) and not re.fullmatch(r'(?i)guest\d+', name)
+        else: ok = re.match(r'^[A-Za-z0-9_\-]{3,16}$', name)
+        if not ok: return 2, None
         with s.lock:
             if s.find_by_name(name): return 1, None
             s.next_id += 1
@@ -197,6 +200,14 @@ class Session:
             # the game treats a guest as a registered player once logged in (Angus' Lab needs that); when it reconnects it logs in again
             # with the guest name and an empty password: that is a guest login, not an account
             return s._guest_login('a_lru', int(m.group(1)))
+        if s.hub.auto_register and name:
+            # offline single-player: nobody should have to register a unique name just to use the online screens (Angus' Lab...)
+            if not u:
+                c, nu = s.hub.register(name, pw, any_name=True)
+                if nu: u = nu
+                else: return s._guest_login('a_lru')
+            elif not check_pw(u.get('pw', ''), pw) and not s.hub.online(u['id']):
+                return s._guest_login('a_lru')
         if s.hub.policy and not s.hub.policy.login_ok(name, s): code = 5
         elif not u: code = 5
         elif not check_pw(u.get('pw', ''), pw): code = 4
