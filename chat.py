@@ -72,14 +72,13 @@ class Chat:
         if room['users'].pop(uid, None) is None: return
         ttag = 'of' if disconnected else 'pd'
         s.to_others(rid, lambda m: wrap(rid, tag(ttag, id=uid)))
-        if room['host'] == uid:                         # the host leaves his crib: everybody is sent out
+        if room['host'] == uid:                         # the host leaves his crib: it closes and everybody is sent out
+            s.rooms.pop(rid, None)                      # forget the room first, then tell the guests
             for m in list(room['users'].values()):
-                m['s'].send(wrap(rid, tag('cd', id=uid)))
                 s.where.pop(id(m['s']), None)
-            self_del = True
-        else:
-            self_del = not room['users'] and not rid.startswith('lobby_')
-        if self_del: s.rooms.pop(rid, None)
+                m['s'].send(wrap(rid, tag('cd', id=uid)))
+        elif not room['users'] and not rid.startswith('lobby_'):
+            s.rooms.pop(rid, None)
 
     def add(s, sess, rid, f, dl):
         room = s.rooms[rid]; uid = sess.user['id']
