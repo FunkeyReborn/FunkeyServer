@@ -1,0 +1,69 @@
+# FunkeyServer
+
+A small, standalone **local server for U.B. Funkeys** (the *Arkone* protocol). Pure Python 3.8+, **no dependency**, no database, no game files needed.
+
+It is the server of [FunkeyReborn](https://github.com/FunkeyReborn/FunkeyReborn), cut out so that any other project can use it: a launcher, a web build, a fan client, or the original game redirected to your own machine.
+
+## What it does
+
+| Plugin | What works |
+|---|---|
+| 0 Core | guest login, account login, service/plugin details |
+| 1 Users | accounts with a unique Funkey name, friends, private messages, phone/chat status, invitations, online/offline notices, `FunkeyBot` (always-online friend) |
+| 2 Chat | shared lobbies, crib visits, presence, messages, special events, world sync, host kick |
+| 7 Galaxy | cloud save of the profile (`lpv vsu spp sp lp`), leaderboard stats (`gls`) |
+| 10 Trunk | Angus' Lab shop: familiars, jammers, moods, cleaning stations, 491 items, transactions. Everything is free |
+| 12 Dominoes | Lillytadd's dominoes, against FunkeyBot |
+
+Not implemented: Jongg, Rainbow Shootout, Boxing, Soccer, Billiards, the HTTP "galaxy" side (postcards, update files). Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+Accounts are stored with salted PBKDF2 hashes (`data/users.json`); profiles are plain files in `data/profiles/<name>/`.
+
+## Run it
+
+```
+py funkeyserver.py          # Windows
+python3 funkeyserver.py     # Linux / macOS
+```
+
+Or `Start_Server.bat` / `./start_server.sh`. The data folder (`./data`) is created on the first run, with `server.json`.
+
+```
+--port 80            TCP port (default 7777; the original game uses 80)
+--bind 127.0.0.1     only this PC (default: every interface)
+--name / --motd      what the server list shows
+--password PW        password asked from FunkeyReborn launchers
+--max-players N      player limit (default 8)
+--data DIR           where accounts and profiles live
+--no-console         no admin console (service, Docker)
+--debug              log every message
+```
+
+Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, `banlist`, `motd`, `name`, `password`, `max`, `guests on|off`, `whitelist on|off|add|remove|list`, `info`, `stop`. All settings are also in `data/server.json`.
+
+Docker: `docker build -t funkeyserver . && docker run -p 7777:7777 -v $PWD/data:/data funkeyserver`
+
+## One port, three kinds of client
+
+The first bytes of a connection decide how it is handled, so you open a single port:
+
+* **Raw Arkone**: the game's XMLSocket, XML messages ended by a NUL byte. A client message looks like `<tag .../>SID|BID|PID|#`; answers are plain XML + NUL, plugin answers are wrapped as `<h{PID}_{BID}>...</h...>`. `<policy-file-request/>` is answered.
+* **WebSocket** (`ws://host:port/ws`): the same stream in binary frames, for Ruffle or any browser build.
+* **FKR1**: the FunkeyReborn launcher's handshake (password, player limit, server list, LAN discovery on UDP 7778).
+
+Raw and WebSocket clients have no password step, the game's own account login is the only gate. Bans, whitelist, guest switch and player limit apply to all three.
+
+## Using it with the original game
+
+The game connects to `a1.mattel.com` port 80. Run `funkeyserver.py --port 80` (administrator / root for port 80) and make that name point to the server, for instance in the hosts file: `127.0.0.1 a1.mattel.com`. This path has not been tested with the real Flash client yet; the WebSocket path is what FunkeyReborn uses every day (Ruffle).
+
+## Tests
+
+```
+py tests/test_protocol.py      # protocol, accounts, chat, trunk, bans (throw-away server)
+py tests/test_standalone.py    # starts funkeyserver.py and talks raw / WebSocket / FKR1
+```
+
+## Credits and license
+
+MIT, see [LICENSE](LICENSE). The protocol was worked out from the game's own files and from the community servers [Terra](https://github.com/kleineluka/terra) (kleineluka), [A1Emu](https://github.com/GittyMac/A1Emu) (GittyMac, Lako) and [UBFunkeysServer](https://github.com/Lautha1/UBFunkeysServer) (Lautha1); the code here is written again. U.B. Funkeys is a trademark of Mattel / Radica; this is a fan preservation project and ships no game files.

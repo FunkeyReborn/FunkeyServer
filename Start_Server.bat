@@ -1,0 +1,2 @@
+py funkeyserver.py %*
+pause
