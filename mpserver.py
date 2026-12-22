@@ -176,17 +176,27 @@ class Session:
         s.send(xml('p', t=PING_SECONDS))
 
     def cmd_a_lgu(s, el, parts):
-        if s.hub.policy and not s.hub.policy.guest_ok(s): return s.send(xml('a_lgu', r='1', s=SERVICE_ID))
+        s._guest_login('a_lgu')
+
+    def _guest_login(s, tag, want=None):
+        if s.hub.policy and not s.hub.policy.guest_ok(s): return s.send(xml(tag, r='1', s=SERVICE_ID))
         with s.hub.lock:
-            n = s.hub.next_guest; s.hub.next_guest += 1
+            taken = {x.user['name'] for x in list(s.hub.sessions) if getattr(x, 'user', None) and x is not s}
+            n = want if want and ('Guest%d' % want) not in taken else None
+            if n is None: n = s.hub.next_guest; s.hub.next_guest += 1
         s.guest = True
         s.user = {'id': str(900000 + n), 'name': 'Guest%d' % n, 'pw': '', 'friends': [], 'status': 0}
-        s.send(xml('a_lgu', r='0', u=s.user['id'], n=s.user['name'], p='', s=SERVICE_ID))
+        s.send(xml(tag, r='0', u=s.user['id'], n=s.user['name'], p='', s=SERVICE_ID))
         s.hub.fire_login(s)
 
     def cmd_a_lru(s, el, parts):
         name = el.get('n', ''); pw = el.get('p', '')
         u = s.hub.find_by_name(name)
+        m = re.fullmatch(r'Guest(\d+)', name)
+        if m and not pw and not u:
+            # the game treats a guest as a registered player once logged in (Angus' Lab needs that); when it reconnects it logs in again
+            # with the guest name and an empty password: that is a guest login, not an account
+            return s._guest_login('a_lru', int(m.group(1)))
         if s.hub.policy and not s.hub.policy.login_ok(name, s): code = 5
         elif not u: code = 5
         elif not check_pw(u.get('pw', ''), pw): code = 4

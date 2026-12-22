@@ -1,5 +1,5 @@
 """Self test of the multiplayer server: py tests/test_protocol.py   (starts a throw-away server on free ports, no game needed)"""
-import os, sys, socket, tempfile, time, json, shutil
+import re, os, sys, socket, tempfile, time, json, shutil
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import mpserver, mpnet
 
@@ -157,6 +157,15 @@ try:
     print('abuse')
     sx, _ = mpnet.connect('127.0.0.1', P, 'sesame'); sx.sendall(b'x' * (mpnet.MAX_BUFFER + 4096) if False else b'<a' * 600000)
     time.sleep(0.5); check('oversized stream dropped', Client(sx).closed(1.5))
+    print('guest re-login (the game logs in again with the guest name)'); net.command('max 30')
+    G1 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); G1.send('<a_lgu/>'); r1 = G1.recv(); gname = re.search(r' n="(Guest\d+)"', r1[0]).group(1) if r1 else ''
+    G1.s.close(); time.sleep(0.5)
+    G2 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); G2.send('<a_lru n="%s" p=""/>' % gname); r2 = G2.recv()
+    check('a guest name with an empty password logs in again as the same guest', r2 and 'r="0"' in r2[0] and 'n="%s"' % gname in r2[0], (gname, r2))
+    G3 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); G3.send('<a_lru n="%s" p=""/>' % gname); r3 = G3.recv()
+    check('...but not while that guest is online: a new guest name is given', r3 and 'r="0"' in r3[0] and 'n="%s"' % gname not in r3[0], r3)
+    G4 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); G4.send('<a_lru n="Guest77" p="secret"/>'); r4 = G4.recv()
+    check('a guest name with a password is not accepted', r4 and 'r="0"' not in r4[0], r4)
     print('config + discovery')
     net.command('password off'); net.command('motd Hello'); c2 = mpnet.ServerConfig(os.path.join(d, 'mp', 'server.json'))
     check('config saved', c2['password'] == '' and c2['motd'] == 'Hello')
