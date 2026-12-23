@@ -1,6 +1,7 @@
 """Web admin panel of FunkeyServer: http://127.0.0.1:7780
 
 Only this PC can open it unless --admin-bind says otherwise, and it always asks for the admin password (made at the first start).
+The launcher of FunkeyReborn opens the same panel for the local server of the game (local=True): only this PC, no password, a key used once instead.
 Nothing here is encrypted: over the internet, use a VPN or an SSH tunnel rather than an open port.
 """
 import collections, hmac, http.server, ipaddress, json, os, re, secrets, shutil, socket, threading, time
@@ -53,8 +54,21 @@ def text(b, key, limit, need=False):
     return v
 
 
+class LocalNet:
+    """the server inside the game: nobody else can come in, so there is no port, no ban and nobody to disconnect"""
+    port = 0
+    def __init__(self, hub, cfg): self.hub = hub; self.cfg = cfg
+    def players(self):
+        live = {x.user['id']: x for x in list(self.hub.sessions) if x.user}          # the game keeps a few connections of the same player
+        return [{'id': i, 'name': x.user['name'], 'guest': bool(x.guest), 'ip': '', 'since': 0} for i, x in live.items()]
+
+
+LOCAL_ACTIONS = {'game', 'dellevel', 'account_password', 'account_delete'}
+
+
 class Panel:
-    def __init__(self, hub, net, log, bind='127.0.0.1', port=DEFAULT_PORT, on_stop=None):
+    def __init__(self, hub, net, log, bind='127.0.0.1', port=DEFAULT_PORT, on_stop=None, local=False):
+        self.local = local; self.keys = {}; self.cookie = 'fklocal' if local else 'fkadmin'          # cookies are shared by every port of a PC
         self.hub = hub; self.net = net; self.cfg = net.cfg; self.log = log; self.bind = bind; self.want = port; self.on_stop = on_stop
         self.sessions = {}; self.fails = {}; self.lock = threading.RLock(); self.started = time.time(); self.srv = None
 
@@ -79,6 +93,18 @@ class Panel:
             tok = secrets.token_urlsafe(32); self.sessions[tok] = now + SESSION_HOURS * 3600
         self.log('admin: login from', ip); return tok
 
+    def key(self):
+        """opens the panel once, within a minute: /?k=<key> (given by the launcher to the window of the game)"""
+        with self.lock:
+            now = time.time(); self.keys = {k: t for k, t in self.keys.items() if t > now}; k = secrets.token_urlsafe(32); self.keys[k] = now + 60; return k
+
+    def use_key(self, k):
+        with self.lock:
+            now = time.time()
+            if self.keys.pop(k, 0) <= now: return None
+            self.sessions = {s: t for s, t in self.sessions.items() if t > now}
+            tok = secrets.token_urlsafe(32); self.sessions[tok] = now + SESSION_HOURS * 3600; return tok
+
     def logged(self, tok):
         with self.lock: return bool(tok) and self.sessions.get(tok, 0) > time.time()
 
@@ -98,7 +124,7 @@ class Panel:
         for u in list(hub.users.values()):
             if u['id'] != mpserver.BOT_ID: accounts.append({'id': u['id'], 'name': u['name'], 'friends': len([f for f in u.get('friends', []) if f in hub.users]), 'online': u['id'] in live})
         return {
-            'uptime': int(time.time() - self.started), 'port': self.net.port, 'addresses': self.addresses(),
+            'local': self.local, 'uptime': int(time.time() - self.started), 'port': self.net.port, 'addresses': self.addresses(),
             'players': [{'id': p['id'], 'name': p['name'], 'guest': p['guest'], 'ip': p['ip'], 'since': p['since'], 'at': where.get(p['name'], '')} for p in live.values()],
             'rooms': rooms, 'accounts': sorted(accounts, key=lambda a: a['name'].lower()),
             'settings': {'name': c['name'], 'motd': c['motd'], 'max_players': c['max_players'], 'allow_guests': bool(c['allow_guests']), 'whitelist': bool(c['whitelist']), 'has_password': bool(c['password'])},
@@ -111,6 +137,7 @@ class Panel:
 
     def addresses(self):
         import mpnet
+        if self.local: return []
         return ['%s:%d' % (ip, self.net.port) for ip in mpnet.local_ips()]
 
     # ------------------------------------------------------------ actions: POST /api/<name>
@@ -185,6 +212,7 @@ class Panel:
 
     def do_account_delete(self, b):
         u = self.account(b)
+        if self.local and any(x.user and x.user['id'] == u['id'] for x in list(self.hub.sessions)): raise Problem(u['name'] + ' is playing right now')
         for x in list(self.hub.sessions):
             if x.user and x.user['id'] == u['id'] and getattr(x, 'closer', None): self.net._force_close(x)
         with self.hub.lock:
@@ -239,11 +267,14 @@ class Panel:
         try:
             path, _, query = h.path.partition('?'); ip = h.client_address[0]
             if not self.host_ok(h.headers.get('Host')): return send(403, {'error': 'open the panel by its address'})
-            m = re.search(r'(?:^|;\s*)fkadmin=([\w-]+)', h.headers.get('Cookie', '')); tok = m.group(1) if m else ''
+            m = re.search(r'(?:^|;\s*)%s=([\w-]+)' % self.cookie, h.headers.get('Cookie', '')); tok = m.group(1) if m else ''
             if not post:
+                if path == '/' and query.startswith('k='):
+                    t = self.use_key(query[2:])
+                    return send(302, b'', Location='/', **({'Set_Cookie': '%s=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d' % (self.cookie, t, SESSION_HOURS * 3600)} if t else {}))
                 if path == '/':
                     nonce = secrets.token_urlsafe(16)
-                    with open(os.path.join(HERE, 'adminpanel.html'), encoding='utf-8') as f: page = f.read().replace('%NONCE%', nonce).encode()
+                    with open(os.path.join(HERE, 'adminpanel.html'), encoding='utf-8') as f: page = f.read().replace('%NONCE%', nonce).replace('%LOCAL%', '1' if self.local else '').encode()
                     return send(200, page, 'text/html; charset=utf-8', Content_Security_Policy="default-src 'none'; script-src 'nonce-%s'; style-src 'nonce-%s'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" % (nonce, nonce))
                 if path == '/api/state':
                     if not self.logged(tok): return send(401, {'error': 'login'})
@@ -259,12 +290,12 @@ class Panel:
             if not isinstance(b, dict): return send(400, {'error': 'bad request'})
             try:
                 if path == '/api/login':
-                    return send(200, {'ok': 1}, Set_Cookie='fkadmin=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d' % (self.login(ip, b.get('password')), SESSION_HOURS * 3600))
+                    return send(200, {'ok': 1}, Set_Cookie='%s=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d' % (self.cookie, self.login(ip, b.get('password')), SESSION_HOURS * 3600))
                 if not self.logged(tok): return send(401, {'error': 'login'})
                 if path == '/api/logout':
                     with self.lock: self.sessions.pop(tok, None)
                     return send(200, {'ok': 1})
-                m = re.fullmatch(r'/api/([a-z_]+)', path); fn = getattr(self, 'do_' + m.group(1), None) if m else None
+                m = re.fullmatch(r'/api/([a-z_]+)', path); fn = getattr(self, 'do_' + m.group(1), None) if m and (not self.local or m.group(1) in LOCAL_ACTIONS) else None
                 if not fn: return send(404, {'error': 'not found'})
                 r = fn(b)
                 if m.group(1) != 'settings': self.log('admin:', r)
