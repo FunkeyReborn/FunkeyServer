@@ -15,7 +15,7 @@ it can never take the server down.
 """
 import importlib.util, json, os, sys, threading
 
-CORE_IDS = {'2', '7', '10', '12'}          # chat, profile/galaxy, trunk, dominoes: built in
+CORE_IDS = {str(n) for n in range(1, 13)}       # accounts, chat, profile, trunk and the multiplayer games: built in
 
 
 def esc(v):

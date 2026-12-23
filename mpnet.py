@@ -100,14 +100,14 @@ def _readline(sock, limit=MAX_LINE):
     return buf.split(b'\n', 1)[0].decode('utf-8', 'replace').strip()
 
 
-def connect(host, port, password='', query=False, timeout=6.0):
+def connect(host, port, password='', query=False, timeout=6.0, ident=''):
     """-> (socket, info) ready for the Arkone stream (query=True: socket is closed, only info is returned)"""
     try: s = socket.create_connection((host, port), timeout=timeout)
     except socket.timeout: raise JoinError('timeout', '%s:%s' % (host, port))
     except OSError as e: raise JoinError('unreachable', str(e))
     try:
         s.settimeout(timeout)
-        s.sendall(('FKR1 ' + json.dumps({'v': PROTO, 'pw': password or '', 'query': bool(query)}) + '\n').encode('utf-8'))
+        s.sendall(('FKR1 ' + json.dumps({'v': PROTO, 'pw': password or '', 'query': bool(query), 'id': ident}) + '\n').encode('utf-8'))
         line = _readline(s)
         verb, _, rest = line.partition(' ')
         if verb in ('OK', 'INFO'):
@@ -160,15 +160,33 @@ class NetServer:
                 'guests': bool(s.cfg['allow_guests']), 'whitelist': bool(s.cfg['whitelist'])}
 
     def players(s):
-        out = []
+        out = []; live = s.live()
         for x in list(s.hub.sessions):
-            if x.user:
+            if x.user and (x not in s.conns or x in live):
                 out.append({'name': x.user['name'], 'id': x.user['id'], 'guest': bool(x.guest), 'ip': getattr(x, 'ip', ''),
                             'since': int(getattr(x, 'since', 0)), 'remote': x in s.conns})
         return out
 
-    def remote_count(s):
-        with s.lock: return len(s.conns)
+    # The game opens a new connection each time it logs in (guest test, refused name, then the real login) and does not always
+    # close the previous one.  A launcher therefore gives an id: its connections are one player, and only the last login counts.
+    def live(s):
+        """the connection of each player: the last one that logged in, for each launcher"""
+        with s.lock: items = list(s.conns)
+        best = {}
+        for x in items:
+            k = getattr(x, 'ident', '') or x
+            if k not in best or (bool(x.user), x.since) >= (bool(best[k].user), best[k].since): best[k] = x
+        return set(best.values())
+
+    def remote_count(s, but=''):
+        return len([x for x in s.live() if not but or getattr(x, 'ident', '') != but])
+
+    def close_old(s, ident):
+        """a launcher that keeps opening connections: forget its silent ones (the game says something every 30 s)"""
+        with s.lock: items = [(x, c) for x, c in s.conns.items() if x.ident == ident and time.time() - x.last > 75]
+        for x, c in items:
+            try: c.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
 
     # ---------------------------------------------------------------- life cycle
     def start(s):
@@ -237,7 +255,9 @@ class NetServer:
             pw = s.cfg['password']
             if pw and not hmac.compare_digest(str(req.get('pw', '')).encode('utf-8'), pw.encode('utf-8')):
                 s.log('mp: refused (wrong password)', ip); c.sendall(b'ERR password\n'); return
-            if s.remote_count() >= max(1, int(s.cfg['max_players'])) or len(s.hub.sessions) >= int(s.cfg['max_players']) + 4:
+            ident = str(req.get('id') or '')[:40]; limit = max(1, int(s.cfg['max_players']))
+            if ident: s.close_old(ident)
+            if s.remote_count(ident) >= limit or len(s.conns) >= limit * 6 + 4:
                 c.sendall(b'ERR full\n'); return
             c.sendall(b'OK ' + json.dumps(s.info()).encode('utf-8') + b'\n')
             c.settimeout(None); c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1); c.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
@@ -247,7 +267,7 @@ class NetServer:
                     with wl: c.sendall(b)
                 except OSError: pass
             sess = s.hub.new_session(out, '%s:%s' % addr[:2])
-            sess.ip = ip; sess.since = time.time()
+            sess.ip = ip; sess.since = time.time(); sess.ident = ident
             sess.closer = lambda: c.shutdown(socket.SHUT_RDWR)
             with s.lock: s.conns[sess] = c
             s.log('mp: connection from', ip)

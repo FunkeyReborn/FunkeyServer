@@ -18,6 +18,9 @@ BOT_ID = '1000'
 BOT_NAME = 'FunkeyBot'
 SERVICE_ID = '1'
 PING_SECONDS = '30'
+PROFILE = ('av', 'cs', 'cm', 'fn', 'ln', 't', 'b', 'g')      # what u_sup may store about a player
+
+NAME_OK = re.compile(r"^\w[\w .'\-]{0,23}$")                        # profile names of the game: short, spaces, accents
 
 def hash_pw(pw, salt=None):
     """salted PBKDF2: 'pbkdf2$<salt>$<hash>' (accounts are never stored in clear)"""
@@ -32,6 +35,10 @@ def check_pw(stored, pw):
 
 def q(v):
     return quoteattr(str(v))
+
+def parse(raw):
+    try: return ET.fromstring(raw)
+    except ET.ParseError: return ET.fromstring(re.sub(r'"(?=[A-Za-z_]+=")', '" ', raw))      # <_ep ... dx="1"extP="2"/>
 
 def xml(tag, **attrs):
     return '<%s%s/>' % (tag, ''.join(' %s=%s' % (k, q(v)) for k, v in attrs.items()))
@@ -53,7 +60,7 @@ class Hub:
         s.bot = BotSession(s)
         s.users[BOT_ID] = s.bot.user
         s.next_id = max(s.next_id, 1000)
-        s.games['12'] = Dominoes(s)
+        for g in GAMES: s.games[g.PID] = g(s)
         s.games['10'] = Trunk(s)
         s.games['2'] = Chat(s)
 
@@ -88,7 +95,7 @@ class Hub:
     def register(s, name, pw, any_name=False, **extra):
         """-> (code, user).  0 ok, 1 name already taken, 2 bad name.  any_name: profile names of the local game (short, spaces, accents)"""
         name = (name or '').strip()
-        if any_name: ok = re.match(r"^\w[\w .'\-]{0,23}$", name) and not re.fullmatch(r'(?i)guest\d+', name)
+        if any_name: ok = NAME_OK.match(name) and not re.fullmatch(r'(?i)guest\d+', name)
         else: ok = re.match(r'^[A-Za-z0-9_\-]{3,16}$', name)
         if not ok: return 2, None
         with s.lock:
@@ -98,6 +105,12 @@ class Hub:
             u.update(extra)
             s.users[u['id']] = u; s._save()
             return 0, u
+
+    def person(s, uid):
+        """account, or guest who is online"""
+        u = s.users.get(uid)
+        if u: return u
+        x = s.online(uid); return x.user if x else None
 
     def online(s, uid):
         if uid == BOT_ID: return s.bot
@@ -128,11 +141,13 @@ class Session:
         s.board = None            # MP board id the player is in
         s.dead = False
         s.closer = None           # transport hook: closes the connection (kick)
-        s.ip = ''; s.since = 0
+        s.ip = ''; s.since = 0; s.last = time.time()         # last: when the client was last heard
+        s.ident = ''              # which launcher (mpnet)
+        s.pals = []               # friends for this session: ids of guests (and of everybody, for a guest)
 
     # ---- transport side
     def feed(s, data):
-        s.buf += data
+        s.buf += data; s.last = time.time()
         while b'\0' in s.buf:
             raw, s.buf = s.buf.split(b'\0', 1)
             raw = raw.decode('utf-8', 'replace').strip()
@@ -151,7 +166,7 @@ class Session:
         for g in list(s.hub.games.values()):
             try: g.session_closed(s)
             except Exception as e: s.hub.log('mp: game cleanup', repr(e))
-        if s.user and not s.guest:
+        if s.user:
             s.notify_friends('u_cos', **{'o': '0'})
         s.hub.log('mp: disconnected', s.name())
 
@@ -163,8 +178,10 @@ class Session:
             route = raw[i + 1:-1]; raw = raw[:i + 1]
         parts = route.split('|') if route else []
         if s.hub.debug: s.hub.log('mp <<', s.name(), raw[:300], 'route=' + route)
-        el = ET.fromstring(raw)
+        el = parse(raw)
         tag = el.tag
+        g = s.hub.games.get(parts[2]) if len(parts) > 2 else None        # the games reuse some names of the commands below ("sp")
+        if g and g.handles(s, tag, parts): return g.on_message(s, el, parts, raw)
         fn = getattr(s, 'cmd_' + tag, None)
         if fn: fn(el, parts)
         else:
@@ -181,14 +198,27 @@ class Session:
     def cmd_a_lgu(s, el, parts):
         s._guest_login('a_lgu')
 
-    def _guest_login(s, tag, want=None):
+    def _guest_login(s, tag, want=None, name=''):
+        """name: a FunkeyReborn player without an account here plays under his profile name, for this session (not reserved, nothing is kept)"""
         if s.hub.policy and not s.hub.policy.guest_ok(s): return s.send(xml(tag, r='1', s=SERVICE_ID))
+        old = None
         with s.hub.lock:
-            taken = {x.user['name'] for x in list(s.hub.sessions) if getattr(x, 'user', None) and x is not s}
-            n = want if want and ('Guest%d' % want) not in taken else None
+            others = {x.user['name'].lower(): x for x in list(s.hub.sessions) if getattr(x, 'user', None) and x is not s}
+            if name:
+                mine = re.compile(re.escape(name) + r'\d*$', re.I)
+                old = next((x for x in others.values() if x.guest and s.ident and x.ident == s.ident and mine.match(x.user['name'])), None)
+                if old: name = old.user['name']                                      # the same player logs in again: same name
+                elif name.lower() in others:                                          # taken by somebody else: Leo2, Leo3...
+                    name = next(n for n in ('%s%d' % (name, i) for i in itertools.count(2)) if n.lower() not in others and not s.hub.find_by_name(n))
+            n = want if want and ('guest%d' % want) not in others else None
             if n is None: n = s.hub.next_guest; s.hub.next_guest += 1
-        s.guest = True
-        s.user = {'id': str(900000 + n), 'name': 'Guest%d' % n, 'pw': '', 'friends': [], 'status': 0}
+            s.guest = True
+            s.user = {'id': str(900000 + n), 'name': name or 'Guest%d' % n, 'pw': '', 'friends': [], 'status': 0}
+        if old:
+            s.hub.drop(old)
+            if old.closer:
+                try: old.closer()
+                except OSError: pass
         s.send(xml(tag, r='0', u=s.user['id'], n=s.user['name'], p='', s=SERVICE_ID))
         s.hub.fire_login(s)
 
@@ -208,6 +238,8 @@ class Session:
                 else: return s._guest_login('a_lru')
             elif not check_pw(u.get('pw', ''), pw) and not s.hub.online(u['id']):
                 return s._guest_login('a_lru')
+        if not u and pw == 'local' and NAME_OK.match(name) and not m and (not s.hub.policy or s.hub.policy.login_ok(name, s)):
+            return s._guest_login('a_lru', name=name)                     # "local": FunkeyReborn's automatic login, not a registered account
         if s.hub.policy and not s.hub.policy.login_ok(name, s): code = 5
         elif not u: code = 5
         elif not check_pw(u.get('pw', ''), pw): code = 4
@@ -237,19 +269,49 @@ class Session:
         s.send(xml('u_reg', r=str(code)))
         if u: s.hub.log('mp: new account', u['name'])
 
+    # The client knows the following commands, but no screen of the game sends them (a game mod can).
+    def cmd_u_acp(s, el, parts):
+        """change the password: l name, o old password, p new password"""
+        u = s.hub.find_by_name(el.get('l', '')); new = el.get('p', '')
+        if not u or u['id'] == BOT_ID or not u.get('pw') or not check_pw(u['pw'], el.get('o', '')): return s.send(xml('u_acp', r='1'))
+        if not new: return s.send(xml('u_acp', r='2'))
+        with s.hub.lock: u['pw'] = hash_pw(new); s.hub._save()
+        s.send(xml('u_acp', r='0'))
+
+    def cmd_u_gsq(s, el, parts):
+        u = s.hub.find_by_name(el.get('l', ''))
+        s.send(xml('u_gsq', r='0', sq=u['q']) if u and u.get('q') else xml('u_gsq', r='1'))
+
+    def cmd_u_afp(s, el, parts): s.send(xml('u_afp', r='1'))        # would need e-mail
+
+    def cmd_u_gup(s, el, parts):
+        if not s.user: return s.send(xml(el.tag, r='1'))
+        s.send(xml(el.tag, r='0', id=s.user['id'], l=s.user['name'], **{k: v for k, v in s.user.get('info', {}).items() if k in PROFILE}))
+    cmd_u_gsp = cmd_u_gup
+
+    def cmd_u_sup(s, el, parts):
+        if not s.user or s.guest: return s.send(xml('u_sup', r='1'))
+        with s.hub.lock:
+            s.user['info'] = {k: el.get(k)[:60] for k in PROFILE if el.get(k)}
+            if el.get('sq'): s.user['q'] = el.get('sq')[:120]
+            s.hub._save()
+        s.send(xml('u_sup', r='0'))
+
+    def friend_ids(s): return list(s.user.get('friends', [])) + s.pals
+
     def buddies(s):
         out = ''
-        fl = list(s.user.get('friends', []))
+        fl = s.friend_ids()
         if BOT_ID not in fl: fl.insert(0, BOT_ID)
         for fid in fl:
-            f = s.hub.users.get(fid)
+            f = s.hub.person(fid)
             if f: out += xml('buddy', id=f['id'], n=f['name'], s=f.get('status', 0), o=1 if s.hub.online(f['id']) else 0, ph=f.get('phone', 0))
         return out
 
     def cmd_u_gbl(s, el, parts):
         if not s.user: return s.send(xml('u_gbl', r='1'))
         s.send('<u_gbl r="0">%s</u_gbl>' % s.buddies())
-        if not s.guest: s.notify_friends('u_cos', **{'o': '1'})
+        s.notify_friends('u_cos', **{'o': '1'})
 
     def cmd_u_ccs(s, el, parts):
         if not s.user: return
@@ -273,31 +335,41 @@ class Session:
 
     def notify_friends(me, tag, **a):
         if not me.user: return
-        for fid in me.user.get('friends', []):
+        for fid in me.friend_ids():
             x = me.hub.online(fid)
             if x: x.send(xml(tag, id=me.user['id'], **a))
 
     # ---- friends (local game: adding a friend is accepted at once, both ways)
     def _befriend(s, other):
+        x = s.hub.online(other['id'])
+        if s.guest or (x and x.guest):                                   # a guest is not kept on the server: friends until one of them leaves
+            for a, b in ((s, other['id']), (x, s.user['id'])):
+                if a and a is not s.hub.bot and b != BOT_ID and b not in a.friend_ids(): a.pals.append(b)
+            return
         for a, b in ((s.user, other), (other, s.user)):
             if b['id'] != BOT_ID and a['id'] != BOT_ID and b['id'] not in a.setdefault('friends', []):
                 a['friends'].append(b['id'])
         s.hub._save_users()
 
     def cmd_u_abd(s, el, parts):
-        t = s.hub.users.get(el.get('b', '')) or s.hub.find_by_name(el.get('n', ''))
-        if not s.user or s.guest or not t or t['id'] == s.user['id']:
+        n = el.get('n', '').strip().lower()
+        t = s.hub.person(el.get('b', '')) or s.hub.find_by_name(n) or next((x.user for x in list(s.hub.sessions) if x.user and x.user['name'].lower() == n), None)
+        if not s.user or not t or t['id'] == s.user['id'] or (s.guest and not s.hub.online(t['id'])):
             return s.send(xml('u_abd', r='1', b=el.get('b', ''), n=el.get('n', '')))
         s._befriend(t)
-        s.send(xml('u_abd', r='0', b=t['id'], n=t['name']))
         x = s.hub.online(t['id'])
-        if x and x is not s.hub.bot: x.send(xml('u_abd', r='0', b=s.user['id'], n=s.user['name']))
+        def card(u, on): return xml('u_abd', r='0', b=u['id'], n=u['name'], o=int(bool(on)), s=u.get('status', 0), ph=u.get('phone', 0))
+        s.send(card(t, x))                                        # with the online state: without it the new friend looks offline
+        if x and x is not s.hub.bot: x.send(card(s.user, True))
 
     def cmd_u_abr(s, el, parts): pass          # no request/answer step: adding is automatic
 
     def cmd_u_dbd(s, el, parts):
         b = el.get('b', '')
-        if s.user and b in s.user.get('friends', []):
+        if s.user and b in s.pals:
+            s.pals.remove(b); x = s.hub.online(b)
+            if x and s.user['id'] in x.pals: x.pals.remove(s.user['id'])
+        elif s.user and b in s.user.get('friends', []):
             s.user['friends'].remove(b)
             o = s.hub.users.get(b)
             if o and s.user['id'] in o.get('friends', []): o['friends'].remove(s.user['id'])
@@ -314,16 +386,16 @@ class Session:
 
     def cmd_u_gfl(s, el, parts): s.send(xml('u_gfl', r='0'))
 
+    # invitations: f = who invites, t = who is invited, in the question and in the answer alike
     def cmd_u_inv(s, el, parts):
-        x = s.hub.online(el.get('t', ''))
-        if not x: return s.send(xml('u_inr', f=el.get('t', ''), t=s.user['id'], a='2', p=el.get('p', '')))
-        a = dict(el.attrib); a['f'] = s.user['id']
-        x.send(xml('u_inv', **a))
+        x = s.hub.online(el.get('t', '')); a = dict(el.attrib); a['f'] = s.user['id']
+        if x: x.send(xml('u_inv', **a))
+        else: a['a'] = '2'; s.send(xml('u_inr', **a))                     # busy
 
     def cmd_u_inr(s, el, parts):
-        x = s.hub.online(el.get('t', ''))
+        x = s.hub.online(el.get('f', ''))
         if x:
-            a = dict(el.attrib); a['f'] = s.user['id']
+            a = dict(el.attrib); a['t'] = s.user['id']
             x.send(xml('u_inr', **a))
 
     # ---- galaxy plugin (7): the online copy of the profile.  Answers are <h7_0><..../></h7_0>
@@ -393,137 +465,24 @@ class Game:
     def session_closed(s, sess): pass
 
 class BotSession:
-    """FunkeyBot: a friend that is always online and accepts every invitation."""
+    """FunkeyBot: a friend that is always online.  Plays Lillytadd; the other games need a real opponent."""
+    plays = True
     def __init__(s, hub):
         s.hub = hub; s.guest = False
         s.user = {'id': BOT_ID, 'name': BOT_NAME, 'pw': '', 'friends': [], 'status': 0}
+    def name(s): return BOT_NAME
     def send(s, text):
         try: el = ET.fromstring(text.rstrip('\0'))
         except Exception: return
-        if el.tag == 'u_inv':
-            me = s.hub.online(el.get('f', ''))
-            if not me: return
-            a = dict(el.attrib); a['f'] = BOT_ID; a['t'] = el.get('f', ''); a['a'] = '1'
-            me.send(xml('u_inr', **a))
-            g = s.hub.games.get('12')
-            if g: g.bot_joined(me, el.get('bid', ''), el.get('av', ''))
+        if el.tag != 'u_inv': return
+        me = s.hub.online(el.get('f', ''))
+        if not me: return
+        g = s.hub.games.get(el.get('p', '')); bot_game = hasattr(g, 'bot_joined')
+        a = dict(el.attrib)
+        a['a'] = '4' if isinstance(g, MPGame) and not bot_game else '1'        # 4: does not want to play
+        me.send(xml('u_inr', **a))
+        if bot_game: g.bot_joined(me, el.get('bid', ''), el.get('av', ''))
 
 from trunk import Trunk
 from chat import Chat
-
-BONES = [(a, b) for a in range(7) for b in range(a, 7)]       # id = index, double-six set
-
-class Dominoes(Game):
-    """Server side of Lillytadd (games/Dominoes.swf): the server is the referee.  The opponent is always FunkeyBot."""
-    TAGS = ('jn', 'rp', 'rt', 'mv', 'pa', 'lv', 'ms', 'fp')
-    def __init__(s, hub):
-        s.hub = hub; s.boards = {}
-    def handles(s, sess, tag, parts):
-        return tag in s.TAGS and (len(parts) < 3 or parts[2] in ('12', ''))
-    def session_closed(s, sess):
-        for k in [k for k, b in s.boards.items() if b['p'] is sess]: s.boards.pop(k, None)
-
-    def send(me, sess, tag, parts, **a):
-        pid = parts[2] if len(parts) > 2 and parts[2] else '12'
-        ping = parts[3] if len(parts) > 3 and parts[3] else '0'
-        sess.send('<h%s_%s>%s</h%s_%s>' % (pid, ping, xml(tag, **a), pid, ping))
-
-    def on_message(s, sess, el, parts, raw):
-        t = el.tag; bid = el.get('bid', '')
-        if t == 'jn':
-            s.boards[bid] = {'p': sess, 'parts': parts, 'pr': el.get('pr', ''), 'round': 0, 'wait': True}
-            return s.send(sess, 'jn', parts, r='0', bid=bid)
-        b = s.boards.get(bid) or next((x for x in s.boards.values() if x['p'] is sess), None)
-        if not b: return s.hub.log('mp: dominoes: no board for', raw[:120])
-        b['parts'] = parts
-        if t == 'rp': s.deal(sess, b)
-        elif t == 'mv': s.player_move(sess, b, el)
-        elif t == 'pa': s.player_pass(sess, b)
-        elif t == 'lv': s.boards.pop(bid, None)
-        elif t == 'rt': s.maybe_bot(sess, b)
-
-    def bot_joined(s, sess, bid, av):
-        b = s.boards.get(bid) or next((x for x in s.boards.values() if x['p'] is sess), None)
-        if not b: return
-        b['wait'] = False
-        s.send(sess, 'oj', b['parts'], n=BOT_ID, pr=av or b['pr'])
-
-    # ---- game logic
-    def deal(s, sess, b):
-        if b['round'] >= 4: return
-        b['round'] += 1
-        ids = list(range(28)); random.shuffle(ids)
-        b['hand'] = ids[:7]; b['bot'] = ids[7:14]; b['yard'] = ids[14:]
-        b['ends'] = None; b['skips'] = 0
-        # whoever has the highest double starts
-        def hd(h): return max([BONES[i][0] for i in h if BONES[i][0] == BONES[i][1]] or [-1])
-        b['turn'] = 'me' if hd(b['hand']) >= hd(b['bot']) else 'bot'
-        s.send(sess, 'sd', b['parts'], b=','.join(map(str, b['hand'])))
-        s.send(sess, 'sg', b['parts'], p=sess.user['id'], t='30')
-        s.send(sess, 'nt', b['parts'], p=sess.user['id'] if b['turn'] == 'me' else BOT_ID)
-        if b['turn'] == 'bot': s.bot_play(sess, b)
-
-    def playable(s, hand, ends):
-        if ends is None: return list(hand)
-        return [i for i in hand if ends[0] in BONES[i] or ends[1] in BONES[i]]
-
-    def place(s, b, i, left):
-        x, y = BONES[i]
-        if b['ends'] is None: b['ends'] = [x, y]; return True
-        e = 0 if left else 1
-        v = b['ends'][e]
-        if v == x: b['ends'][e] = y
-        elif v == y: b['ends'][e] = x
-        else: return False
-        return True
-
-    def player_move(s, sess, b, el):
-        i = int(el.get('b', '-1')); left = el.get('s', '') in ('1', 'true', 'True')
-        if i not in b['hand']: return
-        if b['ends'] is not None and not s.place(b, i, left):
-            if not s.place(b, i, not left): return
-        elif b['ends'] is None: s.place(b, i, left)
-        b['hand'].remove(i); b['skips'] = 0
-        if not b['hand']: return s.end_round(sess, b)
-        b['turn'] = 'bot'
-        s.send(sess, 'nt', b['parts'], p=BOT_ID)
-        s.bot_play(sess, b)
-
-    def player_pass(s, sess, b):
-        if b['yard'] and not s.playable(b['hand'], b['ends']):
-            n = b['yard'].pop(); b['hand'].append(n)
-            return s.send(sess, 'nb', b['parts'], b=str(n))
-        b['skips'] += 1
-        if b['skips'] >= 2: return s.end_round(sess, b)
-        b['turn'] = 'bot'
-        s.send(sess, 'nt', b['parts'], p=BOT_ID)
-        s.bot_play(sess, b)
-
-    def maybe_bot(s, sess, b): pass
-
-    def bot_play(s, sess, b):
-        while True:
-            ok = s.playable(b['bot'], b['ends'])
-            if not ok and b['yard']:
-                n = b['yard'].pop(); b['bot'].append(n)
-                s.send(sess, 'br', b['parts'], n='1'); continue
-            break
-        if ok:
-            i = max(ok, key=lambda k: BONES[k][0] + BONES[k][1])
-            left = False
-            if b['ends'] is not None:
-                x, y = BONES[i]
-                left = (b['ends'][0] in (x, y)) and not (b['ends'][1] in (x, y) and random.random() < .5)
-            s.place(b, i, left); b['bot'].remove(i); b['skips'] = 0
-            s.send(sess, 'mv', b['parts'], b=str(i), s='1' if left else '0', p=BOT_ID)
-            if not b['bot']: return s.end_round(sess, b)
-        else:
-            b['skips'] += 1
-            if b['skips'] >= 2: return s.end_round(sess, b)
-        b['turn'] = 'me'
-        s.send(sess, 'nt', b['parts'], p=sess.user['id'])
-
-    def end_round(s, sess, b):
-        s.send(sess, 'ed', b['parts'], o=str(sum(BONES[i][0] + BONES[i][1] for i in b['bot'])) if False else str(len(b['bot'])))
-        if b['round'] >= 4: s.send(sess, 'go', b['parts'], r='0')
-
+from mpgames import MPGame, GAMES

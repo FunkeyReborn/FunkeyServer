@@ -69,6 +69,12 @@ try:
     try: mpnet.connect('127.0.0.1', P, 'sesame'); check('server full', False)
     except mpnet.JoinError as e: check('server full', e.reason == 'full')
     C.s.close(); time.sleep(0.3)
+    same = [mpnet.connect('127.0.0.1', P, 'sesame', ident='L1')[0] for _ in range(3)]
+    try: mpnet.connect('127.0.0.1', P, 'sesame', ident='L2'); ok = False
+    except mpnet.JoinError as e: ok = e.reason == 'full'
+    check('the connections of one launcher are one player', ok)
+    for x in same: x.close()
+    time.sleep(0.3)
 
     print('admin')
     check('kick unknown', not net.kick('Nobody'))
@@ -167,6 +173,24 @@ try:
     check('...but not while that guest is online: a new guest name is given', r3 and 'r="0"' in r3[0] and 'n="%s"' % gname not in r3[0], r3)
     G4 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); G4.send('<a_lru n="Guest77" p="secret"/>'); r4 = G4.recv()
     check('a guest name with a password is not accepted', r4 and 'r="0"' not in r4[0], r4)
+    print('local single-player server: logins never fail (auto_register)')
+    hub.auto_register = True
+    A1 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); A1.send('<a_lru n="Newcomer" p="pw1"/>'); ra = A1.recv()
+    check('an unknown name creates the account', ra and 'r="0"' in ra[0] and 'n="Newcomer"' in ra[0], ra)
+    check('...and it is stored', hub.find_by_name('Newcomer') is not None)
+    A1.s.close(); time.sleep(0.5)
+    A2 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); A2.send('<a_lru n="Newcomer" p="pw1"/>'); rb = A2.recv()
+    check('the same name and password logs in', rb and 'r="0"' in rb[0] and 'n="Newcomer"' in rb[0], rb)
+    A2.s.close(); time.sleep(0.5)
+    A3 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); A3.send('<a_lru n="Newcomer" p="wrong"/>'); rc = A3.recv()
+    check('a wrong password gives a guest session, not an error', rc and 'r="0"' in rc[0] and 'n="Guest' in rc[0], rc)
+    A4 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); A4.send('<a_lru n="XP" p="*"/>'); rd = A4.recv()
+    check('a short profile name works too', rd and 'r="0"' in rd[0] and 'n="XP"' in rd[0], rd)
+    A6 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); A6.send('<a_lru n="../x" p="*"/>'); rf = A6.recv()
+    check('a name that cannot be a folder gives a guest session', rf and 'r="0"' in rf[0] and 'n="Guest' in rf[0], rf)
+    hub.auto_register = False
+    A5 = Client(mpnet.connect('127.0.0.1', P, 'sesame')[0]); A5.send('<a_lru n="Nobody123" p="x"/>'); re5 = A5.recv()
+    check('default (shared servers): an unknown name is still refused', re5 and 'r="0"' not in re5[0], re5)
     print('config + discovery')
     net.command('password off'); net.command('motd Hello'); c2 = mpnet.ServerConfig(os.path.join(d, 'mp', 'server.json'))
     check('config saved', c2['password'] == '' and c2['motd'] == 'Hello')

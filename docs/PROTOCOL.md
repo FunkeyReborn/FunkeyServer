@@ -24,6 +24,20 @@ Stream: XML messages, each ended by a NUL byte (`\0`).
 `jn t id <pr f dl>` join (`lobby_<t>` or `crib_<uid>`) · `cr` create my crib · `lv` · `ms m` · `cp <pr>` · `ko u` · `se` · world sync `mv od pi ri ia pl`.
 Presence is announced on board `<room id>` with `pj`, `cp`, `on`; departures with `pd` (left) or `of` (disconnected); `cd` closes a crib.
 
-## Dominoes (12)
+## Multiplayer games (`mpgames.py`)
 
-`jn rp rt mv pa lv ms fp`, the server deals and referees, the opponent is FunkeyBot.
+Common to all: `jn pr c [bid]` join (no `bid`, `c="0"`: random opponent; no `bid`, `c="1"`: open a room, then invite with `u_inv`; `bid`: accept) ->
+`jn r bid`; `oj n pr` opponent found (both clients open the game screen); `rp` ready; `sg` start; `go r` result; `ms m` -> `ms n m` chat bubble;
+`pa` play again (sent to both once both asked); `lv` leave -> `go r="5"` during a game, `lv r="1"` outside.
+Result codes: 0 win, 1 lose, 2 draw, 4 connection lost, 5 opponent left, 7 opponent idle, 9 idle.
+
+| Plugin | Client -> server | Server -> client |
+|---|---|---|
+| 3 Boxing | `pe e h` action, damage | `pr k d z` delays, `nr pl ol ph oh` round (lives, health), `oe e h` action of the opponent and health left to the player hit, `pe e` forced action, `ps` `os` points |
+| 4 Mahjong | `tr` + one or two `t x y z` | `ts s` all tiles (5 letters each: x y layer suit value, A = 0; sent before `rp`), `pt t` `ot t` turns, `tr`, `pi` `oi` points and lives, `fr t` freeze, `nm` no more matches |
+| 5 Soccer | `cm d x` `sp x y z p` `bs c m lx d` | `cc c` role (1 kicker, 2 keeper; sent before `rp`, no `sg`), `nr` next shot, the three messages of the opponent, `ps` `os` |
+| 6 Pool | `cs` cue, `sp` + balls shot, `er s p` + balls end of the shot, `pc` pocket | `nt u` whose turn, `cs` `sp` `pc` of the opponent, `ps` `os` |
+| 8 Fight | `ping`, `rtt` ready (this game never sends `rp`), moves `_mv _st _jm _pu _ki _hb _ep _jk _sa _ht _sr _scr bl ul`, `_hr v` damage taken | `rd d` round, moves of the opponent, `ro p t` end of a round |
+| 9 Chinese checkers | `mv pi x y`, `rt` move shown | `jn` also has `plyrs pi`, `nt p` turn, `mv p pi x y` |
+| 11 Rasteroids | `fs` `jmp` `mv` `ws`, `dc` shot over, `ro go gor` end of a level or of the game | `nr l c` level, `tc t p` turn, the messages of the opponent. `go` has 0 and 1 the other way round |
+| 12 Dominoes | `mv b s`, `rt` | `sg p t`, `sd b` hand, `nt p` turn, `mv`, `nb b` tiles drawn, `br n` tiles drawn by the opponent, `ed o` end of a round |
