@@ -181,7 +181,7 @@ class MPGame:
 
 # ================================================================ Chinese checkers
 class ChineseCheckers(MPGame):
-    PID = '9'; NAME = 'Chinese checkers'; TAGS = ('mv', 'rt')
+    PID = '9'; NAME = 'Sushi Showdown'; TAGS = ('mv', 'rt')
     TURN = 20; GRACE = 3; MISSES = 3
     # start of a player's ten pieces, in his own point of view; he has won once all are in the last four rows
     HOME = ((4, 16), (4, 15), (5, 15), (4, 14), (5, 14), (6, 14), (4, 13), (5, 13), (6, 13), (7, 13))
@@ -219,7 +219,7 @@ class ChineseCheckers(MPGame):
 
 # ================================================================ Boxing
 class Boxing(MPGame):
-    PID = '3'; NAME = 'Boxing'; TAGS = ('pe',)
+    PID = '3'; NAME = "Rock 'Em Sock 'Em Sprocket"; TAGS = ('pe',)
     HP = 200; LIVES = 3; KNOCKED_OUT = 10
     BLOWS = (3, 4, 5, 6, 7, 8)
 
@@ -252,7 +252,7 @@ class Boxing(MPGame):
 
 # ================================================================ Soccer (penalty shoot-out)
 class Soccer(MPGame):
-    PID = '5'; NAME = 'Soccer'; TAGS = ('cm', 'sp', 'bs')
+    PID = '5'; NAME = 'Rainbow Shootout'; TAGS = ('cm', 'sp', 'bs')
     KICKER, KEEPER = 1, 2
     SHOTS = 5                              # per player
     IDLE = 60
@@ -296,7 +296,7 @@ class Soccer(MPGame):
 
 # ================================================================ Pool (8-ball)
 class Pool(MPGame):
-    PID = '6'; NAME = 'Pool'; TAGS = ('cs', 'sp', 'er', 'pc', 'ba')
+    PID = '6'; NAME = 'Bombastic Billiards'; TAGS = ('cs', 'sp', 'er', 'pc', 'ba')
     TURN = 60; MISSES = 2; EIGHT = 9; CUE = 1
     # The balls are simulated by both clients from the same shot; the one who played reports the result.
 
@@ -359,7 +359,7 @@ class Pool(MPGame):
 
 # ================================================================ Mahjong
 class Mahjong(MPGame):
-    PID = '4'; NAME = 'Mahjong'; TAGS = ('tr',)
+    PID = '4'; NAME = 'Jongg Challenge'; TAGS = ('tr',)
     TURN = 20; LIVES = 3; COUNTDOWN = 3
     # suits: numbers, circles, bamboos, winds, dragons, flowers, seasons, +200, +400, +25% time, +75% time, wand, freeze, shuffle
     COST = {1: 50, 2: 100, 3: 150, 4: 200, 5: 250, 6: 300, 7: 350, 8: 200, 9: 400}
@@ -489,7 +489,7 @@ class Mahjong(MPGame):
 
 # ================================================================ Funkey fight
 class Fight(MPGame):
-    PID = '8'; NAME = 'Funkey fight'
+    PID = '8'; NAME = 'Funkey Fighters'
     RELAY = ('_mv', '_st', '_jm', '_pu', '_ki', '_hb', '_ep', '_jk', '_sa', '_ht', '_hr', '_sr', '_scr', 'bl', 'ul')
     TAGS = RELAY + ('ping', 'rtt')
     HP = 100; WINS = 2; ROUND = 99
@@ -582,7 +582,7 @@ BONES = [(a, b) for a in range(7) for b in range(a, 7)]       # id = index, doub
 
 class Dominoes(MPGame):
     """The clients count the points; the server deals, draws and says whose turn it is.  Also played against FunkeyBot."""
-    PID = '12'; NAME = 'Lillytadd'; TAGS = ('mv', 'rt')
+    PID = '12'; NAME = 'Lillytadd Tiles'; TAGS = ('mv', 'rt')
     TURN = 30; ROUNDS = 3; MISSES = 3
 
     def start(s, r):

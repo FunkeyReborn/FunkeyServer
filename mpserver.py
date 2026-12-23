@@ -171,6 +171,8 @@ class Session:
         s.hub.log('mp: disconnected', s.name())
 
     # ---- parsing
+    def not_logged(s, tag): s.hub.log('ignored <%s> from %s: not logged in' % (tag, s.name()))        # a banned name, or a guest where guests are refused
+
     def handle(s, raw):
         route = ''
         if raw.endswith('#'):
@@ -181,13 +183,14 @@ class Session:
         el = parse(raw)
         tag = el.tag
         g = s.hub.games.get(parts[2]) if len(parts) > 2 else None        # the games reuse some names of the commands below ("sp")
-        if g and g.handles(s, tag, parts): return g.on_message(s, el, parts, raw)
+        if g and g.handles(s, tag, parts): return g.on_message(s, el, parts, raw) if s.user else s.not_logged(tag)
         fn = getattr(s, 'cmd_' + tag, None)
         if fn: fn(el, parts)
         else:
             handled = False
             for g in list(s.hub.games.values()):
                 if g.handles(s, tag, parts):
+                    if not s.user: return s.not_logged(tag)
                     g.on_message(s, el, parts, raw); handled = True; break
             if not handled: s.hub.log('mp: unhandled', tag, raw[:200], 'route=' + route)
 

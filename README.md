@@ -36,13 +36,37 @@ Or `Start_Server.bat` / `./start_server.sh`. The data folder (`./data`) is creat
 --max-players N      player limit (default 8)
 --data DIR           where accounts and profiles live
 --no-console         no admin console (service, Docker)
+--admin-port N       port of the web admin panel (default 7780)
+--admin-bind ADDR    who can open the panel (default 127.0.0.1: this PC only)
+--admin-password PW  set the password of the panel (8 characters at least)
+--no-admin           no web panel
 --plugins DIR        folder of server plugins (repeatable; ./plugins and <data>/plugins are always loaded)
 --debug              log every message
 ```
 
 Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, `banlist`, `motd`, `name`, `password`, `max`, `guests on|off`, `whitelist on|off|add|remove|list`, `info`, `stop`. All settings are also in `data/server.json`.
 
-Docker: `docker build -t funkeyserver . && docker run -p 7777:7777 -v $PWD/data:/data funkeyserver`
+## Admin panel
+
+Open `http://127.0.0.1:7780` while the server runs. The password is printed in the server window at the first start, once; `--admin-password` sets another one.
+
+* **Players**: who is online and what they play; kick, ban the name or the address
+* **Accounts**: new password, delete
+* **Bans and access**: banned names and addresses, allowed names
+* **Games**: turn times, lives, health, rounds of the eight games. The original server is gone, so our defaults are guesses: tune them here
+* **Settings**: name, message of the day, player limit, password to join, guests, whitelist, stop
+* **Log**: the last lines
+
+Only the PC of the server can open it. `--admin-bind 0.0.0.0` opens it to your network, but it is plain HTTP: do not open this port on the internet, use a VPN or an SSH tunnel (`ssh -L 7780:127.0.0.1:7780 you@server`).
+
+## Docker
+
+```
+docker build -t funkeyserver .
+docker run -p 7777:7777 -p 127.0.0.1:7780:7780 -v $PWD/data:/data funkeyserver
+```
+
+The panel password is in `docker logs`. Keep the `127.0.0.1:` in front of 7780.
 
 ## Plugins
 
@@ -68,6 +92,8 @@ The game connects to `a1.mattel.com` port 80. Run `funkeyserver.py --port 80` (a
 py tests/test_protocol.py      # protocol, accounts, chat, trunk, bans (throw-away server)
 py tests/test_standalone.py    # starts funkeyserver.py and talks raw / WebSocket / FKR1
 py tests/test_plugins.py       # server plugins: loading, isolation, storage
+py tests/test_admin.py         # the web admin panel
+py tests/test_games.py         # the eight games
 ```
 
 ## Credits and license

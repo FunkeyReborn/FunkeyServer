@@ -14,7 +14,7 @@ LAN discovery: UDP broadcast FKR-DISCOVER1 on port 7778, hosts answer with the s
 
 Pure standard library.  Nothing here knows the game protocol: that is mpserver.Hub / Session.
 """
-import os, json, socket, threading, time, hmac, re
+import copy, os, json, socket, threading, time, hmac, re
 
 PROTO = 1
 DEFAULT_PORT = 7777
@@ -35,13 +35,15 @@ DEFAULTS = {
     'banned_ips': [],
     'banned_names': [],
     'lan_discovery': True,
+    'games': {},                      # values changed in the admin panel of FunkeyServer: {plugin id: {'TURN': 30}}
+    'admin_password': '',             # admin panel of FunkeyServer (hash)
 }
 
 
 class ServerConfig:
     """<datadir>/server.json, created with the defaults on first use; command-line values can override it"""
     def __init__(s, path):
-        s.path = path; s.d = dict(DEFAULTS)
+        s.path = path; s.d = copy.deepcopy(DEFAULTS)
         try:
             with open(path, encoding='utf-8') as f: s.d.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
         except FileNotFoundError: s.save()

@@ -15,3 +15,4 @@ jobs:
       - run: python tests/test_games.py
       - run: python tests/test_standalone.py
       - run: python tests/test_plugins.py
+      - run: python tests/test_admin.py
