@@ -105,6 +105,7 @@ class Panel:
             'allowed': c['allowed'], 'banned_names': c['banned_names'], 'banned_ips': c['banned_ips'],
             'games': [{'id': pid, 'name': hub.games[pid].NAME, 'values': [{'key': k, 'value': getattr(hub.games[pid], k), 'default': getattr(type(hub.games[pid]), k), 'min': lo, 'max': hi} for k, lo, hi in ks]}
                       for pid, ks in TUNABLE.items() if pid in hub.games],
+            'levels': sorted(hub.levels.listing(), key=lambda l: -l['updated']),
             'log': [l for l in list(self.log.lines) if l[0] > since],
         }
 
@@ -122,6 +123,10 @@ class Panel:
         x = self.session_of(b.get('id')); n = x.name()
         if not getattr(x, 'closer', None): raise Problem('this player cannot be disconnected')
         self.net._force_close(x); return 'kicked ' + n
+
+    def do_dellevel(self, b):
+        if not self.hub.levels.remove(text(b, 'id', 12, True)): raise Problem('this game is not here any more')
+        return 'game removed'
 
     def do_ban(self, b):
         who = text(b, 'who', 64, True)

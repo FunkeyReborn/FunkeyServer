@@ -74,6 +74,7 @@ try:
     post('ban', who='Troll'); post('ban', who='203.0.113.9'); post('allow', who='Zoe'); st = call('GET', '/api/state')[1]
     check('bans, allowed names', st['banned_names'] == ['Troll'] and st['banned_ips'] == ['203.0.113.9'] and st['allowed'] == ['Zoe'])
     post('unban', who='troll'); post('disallow', who='zoe'); st = call('GET', '/api/state')[1]; check('and back', not st['banned_names'] and not st['allowed'])
+    check('no shared game yet, unknown number', call('GET', '/api/state')[1]['levels'] == [] and post('dellevel', id='7')[0] == 400 and post('dellevel', id=7)[0] == 400)
     check('unknown action, bad body, too large', post('nothing')[0] == 404 and call('POST', '/api/kick', [1])[0] == 400 and call('POST', '/api/kick', {'id': 'x' * 70000})[0] == 413)
     old = cookie; check('logout', post('logout')[0] == 200 and call('GET', '/api/state', headers={'Cookie': old})[0] == 401)
     for _ in range(6): r = post('login', password='guess')

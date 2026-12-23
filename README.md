@@ -44,7 +44,11 @@ Or `Start_Server.bat` / `./start_server.sh`. The data folder (`./data`) is creat
 --debug              log every message
 ```
 
-Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, `banlist`, `motd`, `name`, `password`, `max`, `guests on|off`, `whitelist on|off|add|remove|list`, `info`, `stop`. All settings are also in `data/server.json`.
+Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, `banlist`, `motd`, `name`, `password`, `max`, `guests on|off`, `whitelist on|off|add|remove|list`, `levels`, `dellevel <number>`, `info`, `stop`. All settings are also in `data/server.json`.
+
+## Games made by the players
+
+The game makers of Ace and Mulch can share games again: the server keeps them in `data/levels`, with their picture, number of plays and stars (top, latest, random, search). A game belongs to an account, or, without an account, to the launcher that shared it. 10 games per player in each maker. Players need FunkeyReborn; `levels.py` is the same file as in FunkeyReborn. Remove a game with the panel (Shared games) or `dellevel <number>`: its author keeps his copy.
 
 ## Admin panel
 
@@ -92,6 +96,7 @@ The game connects to `a1.mattel.com` port 80. Run `funkeyserver.py --port 80` (a
 py tests/test_protocol.py      # protocol, accounts, chat, trunk, bans (throw-away server)
 py tests/test_standalone.py    # starts funkeyserver.py and talks raw / WebSocket / FKR1
 py tests/test_plugins.py       # server plugins: loading, isolation, storage
+py tests/test_levels.py        # the shared games
 py tests/test_admin.py         # the web admin panel
 py tests/test_games.py         # the eight games
 ```

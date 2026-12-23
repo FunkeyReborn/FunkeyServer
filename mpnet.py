@@ -10,17 +10,21 @@ TCP handshake (one line each way, then the raw stream):
     server -> OK {"name":..,"motd":..,"players":N,"max":N,"password":bool,...}\\n      (then the Arkone stream)
               ERR <reason>\\n    reason = password | full | banned | version | bad
     with "query":true the server answers  INFO {...}\\n  and closes (server list / ping).
+    with "levels":true (offered when the server's info has "levels") the connection carries one request about the games made by the
+    players instead of the game: after OK, one packet each way = 4 bytes (length, big endian) + JSON
+    {"key":<secret of the launcher>,"xml":<request>,"pic":<base64 jpeg>} -> {"xml":<answer>}   or   {"picture":<id>} -> {"pic":...}
 LAN discovery: UDP broadcast FKR-DISCOVER1 on port 7778, hosts answer with the same info + their TCP port.
 
 Pure standard library.  Nothing here knows the game protocol: that is mpserver.Hub / Session.
 """
-import copy, os, json, socket, threading, time, hmac, re
+import base64, copy, os, json, socket, struct, threading, time, hmac, re
 
 PROTO = 1
 DEFAULT_PORT = 7777
 DISCOVERY_PORT = 7778
 VERSION = '0.1'
 MAX_LINE = 2048
+MAX_PACKET = 2 << 20                  # a game made by a player, with its picture
 MAX_BUFFER = 1 << 20                  # a client that sends a megabyte without a NUL is not the game
 
 DEFAULTS = {
@@ -102,14 +106,40 @@ def _readline(sock, limit=MAX_LINE):
     return buf.split(b'\n', 1)[0].decode('utf-8', 'replace').strip()
 
 
-def connect(host, port, password='', query=False, timeout=6.0, ident=''):
+def _send_packet(sock, obj):
+    b = json.dumps(obj).encode('utf-8'); sock.sendall(struct.pack('>I', len(b)) + b)
+
+def _read_packet(sock):
+    def rd(n):
+        b = bytearray()
+        while len(b) < n:
+            c = sock.recv(min(65536, n - len(b)))
+            if not c: raise EOFError
+            b += c
+        return bytes(b)
+    n = struct.unpack('>I', rd(4))[0]
+    if n > MAX_PACKET: raise ValueError('packet too large')
+    d = json.loads(rd(n))
+    if not isinstance(d, dict): raise ValueError('bad packet')
+    return d
+
+
+def level_request(host, port, password, ident, packet, timeout=8.0):
+    """one request about the games made by the players; raises JoinError"""
+    s, info = connect(host, port, password, timeout=timeout, ident=ident, levels=True)
+    try: s.settimeout(timeout); _send_packet(s, packet); return _read_packet(s)
+    except (OSError, EOFError, ValueError) as e: raise JoinError('bad', str(e))
+    finally: s.close()
+
+
+def connect(host, port, password='', query=False, timeout=6.0, ident='', levels=False):
     """-> (socket, info) ready for the Arkone stream (query=True: socket is closed, only info is returned)"""
     try: s = socket.create_connection((host, port), timeout=timeout)
     except socket.timeout: raise JoinError('timeout', '%s:%s' % (host, port))
     except OSError as e: raise JoinError('unreachable', str(e))
     try:
         s.settimeout(timeout)
-        s.sendall(('FKR1 ' + json.dumps({'v': PROTO, 'pw': password or '', 'query': bool(query), 'id': ident}) + '\n').encode('utf-8'))
+        s.sendall(('FKR1 ' + json.dumps({'v': PROTO, 'pw': password or '', 'query': bool(query), 'id': ident, **({'levels': True} if levels else {})}) + '\n').encode('utf-8'))
         line = _readline(s)
         verb, _, rest = line.partition(' ')
         if verb in ('OK', 'INFO'):
@@ -159,7 +189,7 @@ class NetServer:
     def info(s):
         return {'name': s.cfg['name'], 'motd': s.cfg['motd'], 'players': len(s.players()), 'max': s.cfg['max_players'],
                 'password': bool(s.cfg['password']), 'proto': PROTO, 'version': VERSION, 'port': s.port,
-                'guests': bool(s.cfg['allow_guests']), 'whitelist': bool(s.cfg['whitelist'])}
+                'levels': 1, 'guests': bool(s.cfg['allow_guests']), 'whitelist': bool(s.cfg['whitelist'])}
 
     def players(s):
         out = []; live = s.live()
@@ -207,6 +237,8 @@ class NetServer:
     def stop(s):
         s.running = False
         for sk in (s.tcp, s.udp):
+            try: sk and sk.shutdown(socket.SHUT_RDWR)       # Linux: wakes accept(), which would still take one more player
+            except OSError: pass
             try: sk and sk.close()
             except OSError: pass
         with s.lock: items = list(s.conns.items())
@@ -257,6 +289,7 @@ class NetServer:
             pw = s.cfg['password']
             if pw and not hmac.compare_digest(str(req.get('pw', '')).encode('utf-8'), pw.encode('utf-8')):
                 s.log('mp: refused (wrong password)', ip); c.sendall(b'ERR password\n'); return
+            if req.get('levels'): return s._levels(c, str(req.get('id') or '')[:40])
             ident = str(req.get('id') or '')[:40]; limit = max(1, int(s.cfg['max_players']))
             if ident: s.close_old(ident)
             if s.remote_count(ident) >= limit or len(s.conns) >= limit * 6 + 4:
@@ -278,13 +311,22 @@ class NetServer:
                 if not d: break
                 sess.feed(d)
                 if len(sess.buf) > MAX_BUFFER: s.log('mp: dropped %s (oversized message)' % ip); break
-        except (EOFError, ValueError, OSError, json.JSONDecodeError): pass
+        except (EOFError, ValueError, OSError, SyntaxError): pass          # SyntaxError: unreadable XML
         finally:
             if sess is not None:
                 with s.lock: s.conns.pop(sess, None)
                 s.hub.drop(sess)
             try: c.close()
             except OSError: pass
+
+    def _levels(s, c, ident):
+        """one request about the games made by the players; the player is the one who is logged in through the same launcher"""
+        c.sendall(b'OK {}\n'); c.settimeout(8); q = _read_packet(c)
+        if 'picture' in q: p = s.hub.levels.picture(q['picture']); return _send_packet(c, {'pic': base64.b64encode(p).decode() if p else ''})
+        me = max((x for x in s.live() if ident and getattr(x, 'ident', '') == ident and x.user), key=lambda x: x.since, default=None)
+        try: pic = base64.b64decode(str(q.get('pic') or ''))
+        except ValueError: pic = None
+        _send_packet(c, {'xml': s.hub.level_request(me, str(q.get('key') or ''), str(q.get('xml', '')), pic)})
 
     # ---------------------------------------------------------------- admin
     def find_session(s, name):
@@ -331,7 +373,8 @@ class NetServer:
         c = s.cfg
         if cmd in ('help', '?'):
             return ('list | kick <name> | ban <name|ip> | unban <name|ip> | banlist | motd <text> | name <text> | password <pw|off> | max <n>\n'
-                    'whitelist on|off|add <name>|remove <name>|list | guests on|off | info | stop')
+                    'whitelist on|off|add <name>|remove <name>|list | guests on|off | info | stop\n'
+                    'levels (games made by the players) | dellevel <number>')
         if cmd == 'list':
             p = s.players()
             return '\n'.join('%-16s %s%s' % (x['name'], x['ip'] or 'local', '  (guest)' if x['guest'] else '') for x in p) or 'nobody online'
@@ -353,6 +396,9 @@ class NetServer:
             if sub == 'remove' and len(w) > 1: c['allowed'] = [x for x in c['allowed'] if x.lower() != w[1].lower()]; c.save(); return 'removed ' + w[1]
             if sub == 'list': return ', '.join(c['allowed']) or '-'
             return 'whitelist on|off|add <name>|remove <name>|list'
+        if cmd == 'levels':
+            return '\n'.join('%-5s %-8s %-20s by %-16s %d plays, %d/5 (%d votes)' % (l['id'], l['game'], l['name'], l['author'], l['plays'], l['rating'], l['votes']) for l in s.hub.levels.listing()) or 'no shared game'
+        if cmd == 'dellevel': return ('removed ' + arg) if s.hub.levels.remove(arg) else 'dellevel <number> (see: levels)'
         if cmd == 'info': i = s.info(); return '\n'.join('%s: %s' % kv for kv in i.items())
         if cmd == 'stop': return 'STOP'
         return 'unknown command (help)'

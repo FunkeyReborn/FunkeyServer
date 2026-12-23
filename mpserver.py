@@ -13,6 +13,7 @@ Accounts (the "unique Funkey name") live in <datadir>/users.json.
 import os, json, re, threading, time, itertools, random, hashlib, hmac
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
+import levels
 
 BOT_ID = '1000'
 BOT_NAME = 'FunkeyBot'
@@ -57,6 +58,7 @@ class Hub:
         os.makedirs(datadir, exist_ok=True)
         s.path = os.path.join(datadir, 'users.json')
         s._load()
+        s.levels = levels.Levels(os.path.join(datadir, 'levels'), log)        # games made by the players
         s.bot = BotSession(s)
         s.users[BOT_ID] = s.bot.user
         s.next_id = max(s.next_id, 1000)
@@ -91,6 +93,14 @@ class Hub:
         tmp = s.path + '.tmp'
         json.dump({'users': d, 'next_id': s.next_id}, open(tmp, 'w', encoding='utf-8'), indent=1)
         os.replace(tmp, s.path)
+
+    def level_request(s, sess, key, raw, picture=None):
+        """a request about the games made by the players. sess: the connection of the player who asks, key: secret of his launcher.
+        An account owns its games; a player without an account owns them through his launcher"""
+        if '<!' in raw: raise ValueError('unexpected XML')                # no DTD, no entities
+        el = ET.fromstring(raw); u = sess.user if sess is not None else None; owner = ''
+        if u: owner = 'u' + u['id'] if not sess.guest else 'k' + hashlib.sha256(key.encode()).hexdigest()[:32] if len(key) >= 16 else ''
+        return ET.tostring(s.levels.handle(el, owner, u['name'] if u else '', picture), encoding='unicode')
 
     def register(s, name, pw, any_name=False, **extra):
         """-> (code, user).  0 ok, 1 name already taken, 2 bad name.  any_name: profile names of the local game (short, spaces, accents)"""
