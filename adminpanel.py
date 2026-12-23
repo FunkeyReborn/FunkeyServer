@@ -6,7 +6,7 @@ Nothing here is encrypted: over the internet, use a VPN or an SSH tunnel rather 
 """
 import collections, hmac, http.server, ipaddress, json, os, re, secrets, shutil, socket, threading, time
 
-import mpserver
+import gifts, mpserver
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PORT = 7780
@@ -63,7 +63,7 @@ class LocalNet:
         return [{'id': i, 'name': x.user['name'], 'guest': bool(x.guest), 'ip': '', 'since': 0} for i, x in live.items()]
 
 
-LOCAL_ACTIONS = {'game', 'dellevel', 'account_password', 'account_delete'}
+LOCAL_ACTIONS = {'gift', 'game', 'dellevel', 'account_password', 'account_delete'}
 
 
 class Panel:
@@ -122,7 +122,7 @@ class Panel:
         where = {n: r['game'] for r in rooms for n in r['players']}
         accounts = []
         for u in list(hub.users.values()):
-            if u['id'] != mpserver.BOT_ID: accounts.append({'id': u['id'], 'name': u['name'], 'friends': len([f for f in u.get('friends', []) if f in hub.users]), 'online': u['id'] in live})
+            if u['id'] != mpserver.BOT_ID: accounts.append({'id': u['id'], 'name': u['name'], 'friends': len([f for f in u.get('friends', []) if f in hub.users]), 'online': u['id'] in live, 'gifts': hub.gifts.waiting(u['id'])})
         return {
             'local': self.local, 'uptime': int(time.time() - self.started), 'port': self.net.port, 'addresses': self.addresses(),
             'players': [{'id': p['id'], 'name': p['name'], 'guest': p['guest'], 'ip': p['ip'], 'since': p['since'], 'at': where.get(p['name'], '')} for p in live.values()],
@@ -150,6 +150,21 @@ class Panel:
         x = self.session_of(b.get('id')); n = x.name()
         if not getattr(x, 'closer', None): raise Problem('this player cannot be disconnected')
         self.net._force_close(x); return 'kicked ' + n
+
+    def do_gift(self, b):
+        """to: id of a player or of an account; the rest: see gifts.clean"""
+        uid = b.get('to')
+        if not isinstance(uid, str): raise Problem('unknown player')
+        try: g = gifts.clean(b); r = self.hub.gifts.give(uid, g)
+        except ValueError as e: raise Problem(str(e))
+        n = next((x.name() for x in list(self.hub.sessions) if x.user and x.user['id'] == uid), None) or self.hub.users[uid]['name']
+        self.log('admin: gift for', n, json.dumps({k: v for k, v in g.items() if k != 'text'})[:300]); return r
+
+    def catalog(self):
+        """names of the items, when the server runs next to a game (the launcher sets hub.catalog)"""
+        c = getattr(self.hub, 'catalog', None)
+        try: return c() if c else {'items': [], 'familiars': []}
+        except Exception as e: self.log('admin: no catalog', repr(e)); return {'items': [], 'familiars': []}
 
     def do_dellevel(self, b):
         if not self.hub.levels.remove(text(b, 'id', 12, True)): raise Problem('this game is not here any more')
@@ -216,7 +231,7 @@ class Panel:
         for x in list(self.hub.sessions):
             if x.user and x.user['id'] == u['id'] and getattr(x, 'closer', None): self.net._force_close(x)
         with self.hub.lock:
-            self.hub.users.pop(u['id'], None)
+            self.hub.users.pop(u['id'], None); self.hub.gifts.forget(u['id'])
             for o in self.hub.users.values():
                 if u['id'] in o.get('friends', []): o['friends'].remove(u['id'])
             self.hub._save()
@@ -279,6 +294,7 @@ class Panel:
                 if path == '/api/state':
                     if not self.logged(tok): return send(401, {'error': 'login'})
                     m = re.fullmatch(r'since=(\d{1,12})', query); return send(200, self.state(int(m.group(1)) if m else 0))
+                if path == '/api/catalog': return send(200, self.catalog()) if self.logged(tok) else send(401, {'error': 'login'})
                 return send(404, {'error': 'not found'})
             # the header cannot be sent by a form or a page of another site
             if h.headers.get('X-Funkey-Admin') != '1': return send(403, {'error': 'refused'})

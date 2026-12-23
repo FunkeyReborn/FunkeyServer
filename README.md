@@ -55,6 +55,7 @@ The game makers of Ace and Mulch can share games again: the server keeps them in
 Open `http://127.0.0.1:7780` while the server runs. The password is printed in the server window at the first start, once; `--admin-password` sets another one.
 
 * **Players**: who is online and what they play; kick, ban the name or the address
+* **Give**: coins, coconuts, items (by number) and familiars, with a message. An account that is not connected gets it the next time. The player needs a recent FunkeyReborn
 * **Accounts**: new password, delete
 * **Bans and access**: banned names and addresses, allowed names
 * **Games**: turn times, lives, health, rounds of the eight games. The original server is gone, so our defaults are guesses: tune them here

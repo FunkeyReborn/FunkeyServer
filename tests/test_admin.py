@@ -55,6 +55,13 @@ try:
     check('players', set(names) == {'Alice', 'Leo'} and names['Leo']['guest'] and names['Alice']['at'] == 'Sushi Showdown', st['players'])
     check('accounts, without passwords', [x['name'] for x in st['accounts']] == ['Alice'] and 'pbkdf2' not in json.dumps(st))
     check('log', any('Alice' in l[1] for l in st['log']) and not call('GET', '/api/state?since=%d' % st['log'][-1][0])[1]['log'])
+    uid = st["accounts"][0].get("uid") or st["accounts"][0]["id"]
+    a.s.settimeout(3); post('gift', to=uid, coins=50, items=[['61d', 2]], text='Hi'); buf = b''
+    a.s.sendall(b'<gvhi/>0|0|13|0#\0')
+    try:
+        while b'<gv ' not in buf: buf += a.s.recv(4096)
+    except OSError: pass
+    check('a gift reaches the player', b'c="50"' in buf and b'61d' in buf, buf); check('a gift of nothing is refused', post('gift', to=uid)[0] == 400)
     check('kick', post('kick', id=names['Leo']['id'])[0] == 200 and g.closed()); check('kick somebody who left', post('kick', id=names['Leo']['id'])[0] == 400)
     good = {'name': 'Home <b>', 'motd': 'Hi', 'max_players': 12, 'allow_guests': False, 'whitelist': False}
     check('settings', post('settings', password='door', **good)[0] == 200)
@@ -65,7 +72,7 @@ try:
     x = Player('<a_lru n="Zed" p="local"/>', '<jn c="0" pr=""/>1|1|5|0#'); st2 = call('GET', '/api/state')[1]; check('a refused guest cannot play either', 'Rainbow Shootout' not in str(st2['rooms']), st2['rooms']); x.s.close()
     for w in ({'max_players': 0}, {'max_players': '9'}, {'max_players': True}, {'name': ''}, {'name': 'x' * 41}, {'whitelist': 1}, {'motd': 5}): check('refused: %s' % w, post('settings', **{**good, **w})[0] == 400)
     check('game value', post('game', id='9', values={'TURN': 35, 'MISSES': 2})[0] == 200 and post('game', id='9', values={'TURN': 3})[0] == 400 and post('game', id='2', values={})[0] == 400 and post('game', id=[], values={})[0] == 400)
-    uid = st['accounts'][0]['id']
+    uid = st["accounts"][0].get("uid") or st["accounts"][0]["id"]
     check('new password of an account', post('account_password', id=uid, password='new')[0] == 200); a.s.close(); time.sleep(0.3)
     a = Player('<a_lru n="Alice" p="new"/>'); check('the player logs in with it', 'Alice' in [x['name'] for x in call('GET', '/api/state')[1]['players']])
     d = os.path.join(data, 'profiles', 'alice'); os.makedirs(d, exist_ok=True); keep = os.path.join(data, 'profiles', 'bob'); os.makedirs(keep, exist_ok=True)

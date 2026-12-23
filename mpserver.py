@@ -13,7 +13,7 @@ Accounts (the "unique Funkey name") live in <datadir>/users.json.
 import os, json, re, threading, time, itertools, random, hashlib, hmac
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
-import levels
+import gifts, levels
 
 BOT_ID = '1000'
 BOT_NAME = 'FunkeyBot'
@@ -65,6 +65,7 @@ class Hub:
         for g in GAMES: s.games[g.PID] = g(s)
         s.games['10'] = Trunk(s)
         s.games['2'] = Chat(s)
+        s.gifts = s.games[gifts.PID] = gifts.Gifts(s)           # what the admin gives to the players
 
     def fire_login(s, sess):
         for p in getattr(s, 'plugins', ()):
