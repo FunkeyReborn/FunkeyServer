@@ -34,6 +34,20 @@ try:
     check('version added', 'sid="7"' in fairplay.with_sid('<profile name="a">', 7))
     check('version replaced', fairplay.with_sid('<profile sid="undefined" name="a">', 7) == '<profile sid="7" name="a">')
 
+    # Angus' Lab: paid with what was earned
+    import trunk, xml.etree.ElementTree as ET
+    hub.dir = tmp; hub.log = lambda *a: None
+    folder = os.path.join(tmp, 'profiles', 'max')
+    who = types.SimpleNamespace(user={'name': 'Max'}, guest=False, name=lambda: 'Max')
+    lab = trunk.Trunk(hub)
+    check('nothing earned, nothing to spend', lab.loot(who) == 0 and lab.t_bi(who, ET.Element('bi', id='0')).startswith('<glb'))
+    fairplay.check(hub, folder, profile(100), profile(1600))
+    check('1500 coins earned are 150 in the lab', lab.loot(who) == 150)
+    check('an item is bought', lab.t_bi(who, ET.Element('bi', id='0')).startswith('<bi ') and lab.loot(who) == 50)
+    check('not enough for another', lab.t_bi(who, ET.Element('bi', id='0')).startswith('<glb'))
+    check('a jammer costs 10', lab.t_bj(who, ET.Element('bj', id='0')).startswith('<bj ') and lab.loot(who) == 40)
+    check('the bought item is allowed in the next save', fairplay._allowance(folder)[2] == 1)
+
     # the whole path: a save sent in parts to a session
     out, logs = [], []
     hub.dir = tmp; hub.log = lambda *a: logs.append(a)

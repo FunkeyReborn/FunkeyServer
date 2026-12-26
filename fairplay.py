@@ -3,11 +3,13 @@
 The game saves its whole profile on the server, and loads the server's copy when that one has a higher version ("sid").
 So a save that gained too much since the last one is refused: the last good copy stays, with a version above the player's,
 and his game takes it back at the next login.  A first save starts from the money of a new player.
-The Trunk shop (Angus' Lab) is closed too: there everything is free.
+Angus' Lab (the Trunk shop) keeps its prices: its money is earned by playing, 1 for every "fair_loot_rate" coins that the
+accepted saves gain.  What is bought there is allowed in the next save.
 
 Limit: a client that never saves on the server (FunkeyReborn keeps its save on its PC) cannot be checked.
 
   server.json   "fair_coins": 5000, "fair_coconuts": 200, "fair_items": 20      the most a save may add
+                "fair_loot_rate": 10                                               coins earned for 1 in Angus' Lab
 """
 import json, os, re, threading
 import xml.etree.ElementTree as ET
@@ -63,6 +65,31 @@ def allow(folder, coins=0, nuts=0, items=0, familiars=0):
         with open(_allow_file(folder), 'w', encoding='utf-8') as f: json.dump(a, f)
 
 
+def _purse(folder):
+    try:
+        with open(os.path.join(folder, 'lab.json'), encoding='utf-8') as f: p = json.load(f)
+        return {'earned': int(p['earned']), 'spent': int(p['spent'])}
+    except (OSError, ValueError, TypeError, KeyError): return {'earned': 0, 'spent': 0}
+
+
+def _keep_purse(folder, p):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, 'lab.json'), 'w', encoding='utf-8') as f: json.dump(p, f)
+
+
+def wallet(hub, folder):
+    """what the player can spend in Angus' Lab"""
+    p = _purse(folder)
+    return max(0, p['earned'] // max(1, cfg(hub)['fair_loot_rate']) - p['spent'])
+
+
+def spend(hub, folder, cost):
+    with _lock:
+        if cost > wallet(hub, folder): return False
+        p = _purse(folder); p['spent'] += cost; _keep_purse(folder, p)
+        return True
+
+
 def check(hub, folder, old, new):
     """old: the stored profile or None, new: the one the game sends (both text).  -> (accepted, text to keep, why)"""
     c = cfg(hub)
@@ -85,6 +112,9 @@ def check(hub, folder, old, new):
         limit = (c['fair_coins'], c['fair_coconuts'], c['fair_items'], 0)
         over = ['%s +%d' % (name, n - b) for name, n, b, m, g in zip(('coins', 'coconuts', 'items', 'familiars'), now, before, limit, gift) if n - b > m + g]
         if over: return False, old, ', '.join(over)
+        earned = now[0] - before[0] - gift[0]
+        if earned > 0:
+            p = _purse(folder); p['earned'] += earned; _keep_purse(folder, p)
         try: os.remove(_allow_file(folder))
         except OSError: pass
         return True, new, ''

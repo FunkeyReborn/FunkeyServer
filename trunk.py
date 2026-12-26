@@ -6,7 +6,7 @@ Messages (game -> server, answered as <h10_0><tag .../></h10_0>):
   gsl   splash (specials)                       gutc  number of transactions       gut  transaction list
   asp   asset parameter (familiar start, jammers used)
   bf bj bm bc bi br   buy a familiar / jammer pack / mood / cleaning station / item  -> balance
-Everything is free: the balance never goes down.  The catalog (trunk_catalog.json) lists the item ids the game ships in Game\\trunk and Game\\items.
+Everything is free, unless fair play is on (fairplay.py): then the money is earned by playing.  The catalog (trunk_catalog.json) lists the item ids the game ships in Game\\trunk and Game\\items.
 """
 import os, json, re, time
 import fairplay
@@ -54,7 +54,7 @@ class Trunk:
 
     # ---- catalog
     def t_gfl(s, sess, el):
-        return '<gfl>' + ''.join(tag('f', rid=r, id=i, c=FAMILIAR_COST, dc=FAMILIAR_DISCOUNT, h=FAMILIAR_HOURS, d='') for i, r in enumerate(CAT['familiars'])) + '</gfl>'
+        return '<gfl>' + ''.join(tag('f', rid=r, id=i, c=FAMILIAR_COST, dc=FAMILIAR_COST if fairplay.on(s.hub) else FAMILIAR_DISCOUNT, h=FAMILIAR_HOURS, d='') for i, r in enumerate(CAT['familiars'])) + '</gfl>'
     def t_gjl(s, sess, el):
         return '<gjl>' + ''.join(tag('j', rid=JAMMER_RID, id=i, c=JAMMER_COST * n, q=n, d='') for i, n in enumerate(JAMMER_QTYS)) + '</gjl>'
     def t_gml(s, sess, el):
@@ -65,8 +65,7 @@ class Trunk:
         return '<gil>' + ''.join(tag('i', rid=r, id=i, c=ITEM_COST, q=1, d='') for i, r in enumerate(CAT['items'])) + '</gil>'
     def t_gsl(s, sess, el): return '<gsl/>'
     def t_grl(s, sess, el): return '<grl/>'           # crib rooms for sale: none (the game would need their room data)
-    def t_glb(s, sess, el): return tag('glb', b=s.loot())
-    def loot(s): return 0 if fairplay.on(s.hub) else LOOT       # fair play: everything is free, so nothing is for sale
+    def t_glb(s, sess, el): return tag('glb', b=s.loot(sess))
 
     # ---- what the player owns
     def t_gua(s, sess, el):
@@ -95,22 +94,34 @@ class Trunk:
             s.save(sess, st)
         return '<asp/>'
 
-    # ---- buying (free)
+    # ---- buying: free, except with fair play (fairplay.py), where the money of the lab is earned by playing
+    def _folder(s, sess): return os.path.join(s.hub.dir, 'profiles', sess.user['name'].lower())
+    def loot(s, sess):
+        if not fairplay.on(s.hub): return LOOT
+        return 0 if sess.guest or not sess.user else fairplay.wallet(s.hub, s._folder(sess))
     def _buy(s, sess, el, reply, kind, rids, cost):
         try: i = int(el.get('id', '-1'))
         except ValueError: i = -1
-        if not 0 <= i < len(rids) or fairplay.on(s.hub): return tag(reply, id=el.get('id', ''), b=s.loot())
+        fair = fairplay.on(s.hub)
+        if not 0 <= i < len(rids):
+            return tag('glb', b=s.loot(sess)) if fair else tag(reply, id=el.get('id', ''), b=LOOT)
+        if kind == 'j': cost = JAMMER_COST * JAMMER_QTYS[i]
+        # the game gives the thing as soon as it reads the answer of the purchase: a refusal must be another message
+        if fair:
+            if sess.guest or not sess.user or not fairplay.spend(s.hub, s._folder(sess), cost): return tag('glb', b=s.loot(sess))
+            if kind in ('f', 'i'): fairplay.allow(s._folder(sess), items=int(kind == 'i'), familiars=int(kind == 'f'))
         st = s.state(sess)
         if kind == 'j': st['jt'] = st.get('jt', 0) + JAMMER_QTYS[i]
         st['n'] = st.get('n', 0) + 1
         rid = JAMMER_RID if kind == 'j' else rids[i]
-        st['hist'] = st.get('hist', '') + tag('t', id=i, rid=rid, d=time.strftime('%m/%d/%Y %H:%M'), c=cost, b=LOOT)
+        left = s.loot(sess)
+        st['hist'] = st.get('hist', '') + tag('t', id=i, rid=rid, d=time.strftime('%m/%d/%Y %H:%M'), c=cost, b=left)
         s.save(sess, st)
         s.hub.log('mp: trunk purchase', sess.name(), kind, rid)
-        return tag(reply, id=i, b=LOOT)
+        return tag(reply, id=i, b=left)
     def t_bf(s, sess, el): return s._buy(sess, el, 'bf', 'f', CAT['familiars'], FAMILIAR_COST)
     def t_bj(s, sess, el): return s._buy(sess, el, 'bj', 'j', JAMMER_QTYS, 0)
     def t_bm(s, sess, el): return s._buy(sess, el, 'bm', 'm', CAT['moods'], MOOD_COST)
     def t_bc(s, sess, el): return s._buy(sess, el, 'bc', 'c', CAT['cleanings'], CLEAN_COST)
     def t_bi(s, sess, el): return s._buy(sess, el, 'bi', 'i', CAT['items'], ITEM_COST)
-    def t_br(s, sess, el): return tag('br', id=el.get('id', ''), b=LOOT)
+    def t_br(s, sess, el): return tag('br', id=el.get('id', ''), b=s.loot(sess))

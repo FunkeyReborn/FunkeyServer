@@ -66,7 +66,7 @@ Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, 
 
 For servers where coins must be earned: `fairplay on` in the console, or the box in Settings of the admin panel. It is done by the server alone, the games are not changed.
 
-The game saves its profile on the server and loads the server's copy when that one is newer. A save that adds more than the limits (`fair_coins` 5000, `fair_coconuts` 200, `fair_items` 20 in `data/server.json`, plus what the admin gave) is refused: the player gets the last good save back at the next login, and the log says who and what. A first save that is already rich starts from the money of a new player. Angus' Lab is closed, since everything is free there.
+The game saves its profile on the server and loads the server's copy when that one is newer. A save that adds more than the limits (`fair_coins` 5000, `fair_coconuts` 200, `fair_items` 20 in `data/server.json`, plus what the admin gave) is refused: the player gets the last good save back at the next login, and the log says who and what. A first save that is already rich starts from the money of a new player. Angus' Lab keeps its prices (familiar 100, item 100, mood 100, cleaning station 100, jammer 10 each) and its money is earned by playing: 1 for every 10 coins gained in accepted saves (`fair_loot_rate`). It is credited when the game saves on the server.
 
 What it cannot do:
 

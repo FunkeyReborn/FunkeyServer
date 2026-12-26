@@ -40,6 +40,7 @@ DEFAULTS = {
     'fair_coins': 5000,
     'fair_coconuts': 200,
     'fair_items': 20,
+    'fair_loot_rate': 10,             # coins earned for 1 in Angus' Lab
     'banned_ips': [],
     'banned_names': [],
     'lan_discovery': True,
