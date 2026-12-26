@@ -1,7 +1,7 @@
 """FunkeyReborn local multiplayer server (Arkone protocol) - pure Python, no dependency.
 
 The game talks to its "Arkone" servers with an XMLSocket: XML messages ended by a NUL byte.
-A client message looks like  <xml .../>SID|BID|PID|#  (routing part after the XML), the server answers
+A client message looks like  <xml .../>SID|PID|PID|BID#  (routing part after the XML), the server answers
 plain XML + NUL.  The format was taken from the game's own code and from the Terra emulator.
 
 This module knows nothing about HTTP or Ruffle: a transport (websocket in launcher.py, or a raw TCP
@@ -288,7 +288,7 @@ class Session:
 
     # ---- user plugin (accounts, friends)
     def cmd_u_reg(s, el, parts):
-        code, u = s.hub.register(el.get('l', ''), el.get('p', ''), q=el.get('sq', ''), a=el.get('a', ''))
+        code, u = s.hub.register(el.get('l', ''), el.get('p', ''), q=el.get('sq', ''), a=el.get('sa', ''))
         s.send(xml('u_reg', r=str(code)))
         if u: s.hub.log('mp: new account', u['name'])
 

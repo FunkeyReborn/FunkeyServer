@@ -18,6 +18,10 @@ One FunkeyServer with three games at once, on a Windows PC (December 2026): Open
 
 An invitation: from your crib, with a house phone placed in it, select a friend who is online and not busy, then press the phone button.
 
+## Write your own server
+
+The whole protocol of the game is documented in **[docs/PROTOCOL.md](docs/PROTOCOL.md)**: framing, login, friends, chat and cribs, cloud save, Angus' Lab, the eight multiplayer games, shared levels, the traps we fell into and what is still missing. If your own server is stuck somewhere, start there.
+
 ## What it does
 
 | Plugin | What works |
@@ -28,7 +32,7 @@ An invitation: from your crib, with a house phone placed in it, select a friend 
 | 7 Galaxy | cloud save of the profile (`lpv vsu spp sp lp`), leaderboard stats (`gls`) |
 | 13 Gifts | what the admin gives: coins, coconuts, items, familiars, a message (needs a FunkeyReborn game) |
 | 14 World presence | players see each other in the worlds (needs a FunkeyReborn game) |
-| 10 Trunk | Angus' Lab shop: familiars, jammers, moods, cleaning stations, 491 items, transactions. Everything is free |
+| 10 Trunk | Angus' Lab shop: familiars, jammers, moods, cleaning stations, 491 items, transactions. Free, unless fair play is on |
 | 3 4 5 6 8 9 11 12 Games | the eight multiplayer games, between two players (random opponent or invited friend): Rock 'Em Sock 'Em Sprocket, Jongg Challenge, Rainbow Shootout, Bombastic Billiards, Funkey Fighters, Sushi Showdown, Rasteroids, Lillytadd Tiles (also against FunkeyBot) |
 
 Not implemented: the HTTP "galaxy" side (postcards, update files). The other 41 games are single-player. Details in [docs/PROTOCOL.md](docs/PROTOCOL.md).
