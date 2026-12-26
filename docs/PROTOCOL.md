@@ -41,3 +41,7 @@ Result codes: 0 win, 1 lose, 2 draw, 4 connection lost, 5 opponent left, 7 oppon
 | 9 Chinese checkers | `mv pi x y`, `rt` move shown | `jn` also has `plyrs pi`, `nt p` turn, `mv p pi x y` |
 | 11 Rasteroids | `fs` `jmp` `mv` `ws`, `dc` shot over, `ro go gor` end of a level or of the game | `nr l c` level, `tc t p` turn, the messages of the opponent. `go` has 0 and 1 the other way round |
 | 12 Dominoes | `mv b s`, `rt` | `sg p t`, `sd b` hand, `nt p` turn, `mv`, `nb b` tiles drawn, `br n` tiles drawn by the opponent, `ed o` end of a round |
+
+## World presence (14, ours)
+
+`wp z x y f` I stand on node x,y of zone z with Funkey f · `wl` I left. Relayed to the players of the same zone as `wpm id n x y z f` and `wpx id`. Sent by the `worldplayers` mod of FunkeyReborn; the original game never sends it.

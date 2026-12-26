@@ -13,7 +13,7 @@ Accounts (the "unique Funkey name") live in <datadir>/users.json.
 import os, json, re, threading, time, itertools, random, hashlib, hmac
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
-import gifts, levels
+import gifts, levels, world
 
 BOT_ID = '1000'
 BOT_NAME = 'FunkeyBot'
@@ -66,6 +66,7 @@ class Hub:
         s.games['10'] = Trunk(s)
         s.games['2'] = Chat(s)
         s.gifts = s.games[gifts.PID] = gifts.Gifts(s)           # what the admin gives to the players
+        s.games[world.PID] = world.World(s)                        # who stands where in the worlds
 
     def fire_login(s, sess):
         for p in getattr(s, 'plugins', ()):
@@ -244,6 +245,14 @@ class Session:
             # the game treats a guest as a registered player once logged in (Angus' Lab needs that); when it reconnects it logs in again
             # with the guest name and an empty password: that is a guest login, not an account
             return s._guest_login('a_lru', int(m.group(1)))
+        if pw.startswith('fk-') and not m and NAME_OK.match(name) and (not s.hub.policy or s.hub.policy.login_ok(name, s)):
+            # FunkeyReborn's automatic login, with a secret of that installation: a free name becomes his account, friends included
+            if not u:
+                u = s.hub.register(name, pw, any_name=True)[1]
+                if u: s.hub.log('mp: new account', u['name'])
+            elif check_pw(u.get('pw', ''), 'local'):                             # account made before the secrets existed
+                u['pw'] = hash_pw(pw); s.hub._save_users()
+            if not u or not check_pw(u.get('pw', ''), pw): return s._guest_login('a_lru', name=name)      # the name is somebody else's
         if s.hub.auto_register and name:
             # offline single-player: nobody should have to register a unique name just to use the online screens (Angus' Lab...)
             if not u:

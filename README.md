@@ -104,6 +104,7 @@ py tests/test_plugins.py       # server plugins: loading, isolation, storage
 py tests/test_levels.py        # the shared games
 py tests/test_admin.py         # the web admin panel
 py tests/test_games.py         # the eight games
+py tests/test_world.py         # players in the worlds
 ```
 
 ## Credits and license
