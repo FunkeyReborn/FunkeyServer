@@ -337,7 +337,7 @@ class Session:
         if not s.user: return
         ph = el.get('ph', '0'); s.user['phone'] = int(ph) if ph.isdigit() else 0
         s.send(xml('u_cph', ph=s.user['phone'], id=s.user['id']))
-        s.notify_friends('u_cph', ph=s.user['phone'])
+        s.notify_friends('u_cph', u=s.user['id'], ph=s.user['phone'])      # the game reads the friend's id in "u"
 
     def cmd_u_spm(s, el, parts):
         """private message to a friend: the sender gets an acknowledgement, the friend (if online) the same element"""
