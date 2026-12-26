@@ -4,6 +4,20 @@ A small, standalone **local server for U.B. Funkeys** (the *Arkone* protocol). P
 
 It is the server of [FunkeyReborn](https://github.com/FunkeyReborn/FunkeyReborn), cut out so that any other project can use it: a launcher, a web build, a fan client, or the original game redirected to your own machine.
 
+## Tested together
+
+One FunkeyServer with three games at once, on a Windows PC (December 2026): OpenFK (real Flash Player), OpenFK patched with FunkeyReborn (`py core/build.py <game folder>`) and FunkeyReborn (Ruffle).
+
+| | OpenFK | OpenFK patched with FunkeyReborn | FunkeyReborn |
+|---|---|---|---|
+| Accounts, friends, private messages | yes | yes | yes |
+| Crib invitations | yes, with a house phone bought in a shop | yes | yes |
+| Gifts of the admin panel | no | yes | yes |
+| See each other in the worlds | no | yes | yes |
+| Newest chat message shown at once | no | yes | yes |
+
+An invitation: from your crib, with a house phone placed in it, select a friend who is online and not busy, then press the phone button.
+
 ## What it does
 
 | Plugin | What works |
@@ -12,6 +26,8 @@ It is the server of [FunkeyReborn](https://github.com/FunkeyReborn/FunkeyReborn)
 | 1 Users | accounts with a unique Funkey name, friends, private messages, phone/chat status, invitations, online/offline notices, `FunkeyBot` (always-online friend) |
 | 2 Chat | shared lobbies, crib visits, presence, messages, special events, world sync, host kick |
 | 7 Galaxy | cloud save of the profile (`lpv vsu spp sp lp`), leaderboard stats (`gls`) |
+| 13 Gifts | what the admin gives: coins, coconuts, items, familiars, a message (needs a FunkeyReborn game) |
+| 14 World presence | players see each other in the worlds (needs a FunkeyReborn game) |
 | 10 Trunk | Angus' Lab shop: familiars, jammers, moods, cleaning stations, 491 items, transactions. Everything is free |
 | 3 4 5 6 8 9 11 12 Games | the eight multiplayer games, between two players (random opponent or invited friend): Rock 'Em Sock 'Em Sprocket, Jongg Challenge, Rainbow Shootout, Bombastic Billiards, Funkey Fighters, Sushi Showdown, Rasteroids, Lillytadd Tiles (also against FunkeyBot) |
 
@@ -52,7 +68,7 @@ The game makers of Ace and Mulch can share games again: the server keeps them in
 
 ## Admin panel
 
-Open `http://127.0.0.1:7780` while the server runs. The password is printed in the server window at the first start, once; `--admin-password` sets another one.
+Open `http://127.0.0.1:7780` while the server runs. The panel is in English, with French, Spanish and German in the menu at the top right. The password is printed in the server window at the first start, once; `--admin-password` sets another one.
 
 * **Players**: who is online and what they play; kick, ban the name or the address
 * **Give**: coins, coconuts, items (by number) and familiars, with a message. An account that is not connected gets it the next time. The player needs a recent FunkeyReborn
@@ -93,7 +109,7 @@ The original game reads the server address from its own `config.rdf` (keys `arko
 
 `config.rdf` is encoded and cannot be edited as plain text; `decode()` and `encode()` in [`core/rdf.py`](https://github.com/FunkeyReborn/FunkeyReborn/blob/main/core/rdf.py) convert it both ways. Keep a copy of the original file. If you keep port 80, run `funkeyserver.py --port 80` (administrator / root).
 
-This path has not been tested with the real Flash client yet; the WebSocket path is what FunkeyReborn uses every day (Ruffle).
+OpenFK, with the real Flash Player, has been tested on this server, and so has the WebSocket path of FunkeyReborn (Ruffle). The original 2007 launcher with a re-encoded `config.rdf` has not been tried.
 
 ## Tests
 
