@@ -89,7 +89,11 @@ Raw and WebSocket clients have no password step, the game's own account login is
 
 ## Using it with the original game
 
-The game connects to `a1.mattel.com` port 80. Run `funkeyserver.py --port 80` (administrator / root for port 80) and make that name point to the server, for instance in the hosts file: `127.0.0.1 a1.mattel.com`. This path has not been tested with the real Flash client yet; the WebSocket path is what FunkeyReborn uses every day (Ruffle).
+The original game reads the server address from its own `config.rdf` (keys `arkone_host` and `arkone_port`, `a1.mattel.com` port 80 by default), so there is no need to touch the system hosts file: set those two values to your server. OpenFK users can also set the address in the OpenFK configuration.
+
+`config.rdf` is encoded and cannot be edited as plain text; `decode()` and `encode()` in [`core/rdf.py`](https://github.com/FunkeyReborn/FunkeyReborn/blob/main/core/rdf.py) convert it both ways. Keep a copy of the original file. If you keep port 80, run `funkeyserver.py --port 80` (administrator / root).
+
+This path has not been tested with the real Flash client yet; the WebSocket path is what FunkeyReborn uses every day (Ruffle).
 
 ## Tests
 
