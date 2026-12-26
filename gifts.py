@@ -8,6 +8,8 @@ answers.  A gift for a player who is away waits here until he comes back.  Only 
 """
 import json, os, re, secrets, threading
 
+import fairplay
+
 PID = '13'
 MAX_COINS = 10_000_000
 MAX_LIST = 60
@@ -94,6 +96,10 @@ class Gifts:
                 return
             keep = [g for g in box if g['id'] != el.get('id')]
             if len(keep) == len(box): return
+            for g in box:
+                if g['id'] == el.get('id') and not sess.guest:
+                    fairplay.allow(sess._pdir(), g.get('coins', 0), g.get('coconuts', 0),
+                                   sum(n for _, n in g.get('items', [])) + (10000 if g.get('all') else 0), len(g.get('familiars', [])))
             if sess.guest: sess.gifts = keep
             else:
                 if keep: s.wait[sess.user['id']] = keep

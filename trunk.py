@@ -9,6 +9,7 @@ Messages (game -> server, answered as <h10_0><tag .../></h10_0>):
 Everything is free: the balance never goes down.  The catalog (trunk_catalog.json) lists the item ids the game ships in Game\\trunk and Game\\items.
 """
 import os, json, re, time
+import fairplay
 import xml.etree.ElementTree as ET
 
 LOOT = 99999                      # what the shop shows; buying never costs anything
@@ -64,7 +65,8 @@ class Trunk:
         return '<gil>' + ''.join(tag('i', rid=r, id=i, c=ITEM_COST, q=1, d='') for i, r in enumerate(CAT['items'])) + '</gil>'
     def t_gsl(s, sess, el): return '<gsl/>'
     def t_grl(s, sess, el): return '<grl/>'           # crib rooms for sale: none (the game would need their room data)
-    def t_glb(s, sess, el): return tag('glb', b=LOOT)
+    def t_glb(s, sess, el): return tag('glb', b=s.loot())
+    def loot(s): return 0 if fairplay.on(s.hub) else LOOT       # fair play: everything is free, so nothing is for sale
 
     # ---- what the player owns
     def t_gua(s, sess, el):
@@ -97,7 +99,7 @@ class Trunk:
     def _buy(s, sess, el, reply, kind, rids, cost):
         try: i = int(el.get('id', '-1'))
         except ValueError: i = -1
-        if not 0 <= i < len(rids): return tag(reply, id=el.get('id', ''), b=LOOT)
+        if not 0 <= i < len(rids) or fairplay.on(s.hub): return tag(reply, id=el.get('id', ''), b=s.loot())
         st = s.state(sess)
         if kind == 'j': st['jt'] = st.get('jt', 0) + JAMMER_QTYS[i]
         st['n'] = st.get('n', 0) + 1

@@ -127,7 +127,7 @@ class Panel:
             'local': self.local, 'uptime': int(time.time() - self.started), 'port': self.net.port, 'addresses': self.addresses(),
             'players': [{'id': p['id'], 'name': p['name'], 'guest': p['guest'], 'ip': p['ip'], 'since': p['since'], 'at': where.get(p['name'], '')} for p in live.values()],
             'rooms': rooms, 'accounts': sorted(accounts, key=lambda a: a['name'].lower()),
-            'settings': {'name': c['name'], 'motd': c['motd'], 'max_players': c['max_players'], 'allow_guests': bool(c['allow_guests']), 'whitelist': bool(c['whitelist']), 'has_password': bool(c['password'])},
+            'settings': {'name': c['name'], 'motd': c['motd'], 'max_players': c['max_players'], 'allow_guests': bool(c['allow_guests']), 'whitelist': bool(c['whitelist']), 'has_password': bool(c['password']), 'fair_play': bool(c['fair_play'])},
             'allowed': c['allowed'], 'banned_names': c['banned_names'], 'banned_ips': c['banned_ips'],
             'games': [{'id': pid, 'name': hub.games[pid].NAME, 'values': [{'key': k, 'value': getattr(hub.games[pid], k), 'default': getattr(type(hub.games[pid]), k), 'min': lo, 'max': hi} for k, lo, hi in ks]}
                       for pid, ks in TUNABLE.items() if pid in hub.games],
@@ -193,6 +193,7 @@ class Panel:
         for k in ('allow_guests', 'whitelist'):
             if type(b.get(k)) is not bool: raise Problem('bad value: ' + k)
             new[k] = b[k]
+        if type(b.get('fair_play')) is bool: new['fair_play'] = b['fair_play']
         if b.get('clear_password') is True: new['password'] = ''
         elif b.get('password'): new['password'] = text(b, 'password', 60)
         for k, v in new.items(): self.cfg[k] = v

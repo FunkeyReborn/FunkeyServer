@@ -62,6 +62,20 @@ Or `Start_Server.bat` / `./start_server.sh`. The data folder (`./data`) is creat
 
 Admin console (type in the terminal): `list`, `kick`, `ban <name|ip>`, `unban`, `banlist`, `motd`, `name`, `password`, `max`, `guests on|off`, `whitelist on|off|add|remove|list`, `levels`, `dellevel <number>`, `info`, `stop`. All settings are also in `data/server.json`.
 
+## No cheating (off by default)
+
+For servers where coins must be earned: `fairplay on` in the console, or the box in Settings of the admin panel. It is done by the server alone, the games are not changed.
+
+The game saves its profile on the server and loads the server's copy when that one is newer. A save that adds more than the limits (`fair_coins` 5000, `fair_coconuts` 200, `fair_items` 20 in `data/server.json`, plus what the admin gave) is refused: the player gets the last good save back at the next login, and the log says who and what. A first save that is already rich starts from the money of a new player. Angus' Lab is closed, since everything is free there.
+
+What it cannot do:
+
+* check a client that never saves on the server: **FunkeyReborn keeps its save on its PC**, so this covers OpenFK and the original game
+* stop small cheats that stay under the limits
+* a player who refuses to load the server copy keeps his own on his PC, but it is never saved on the server again
+
+Turn guests off too: a guest has no save to check.
+
 ## Games made by the players
 
 The game makers of Ace and Mulch can share games again: the server keeps them in `data/levels`, with their picture, number of plays and stars (top, latest, random, search). A game belongs to an account, or, without an account, to the launcher that shared it. 10 games per player in each maker. Players need FunkeyReborn; `levels.py` is the same file as in FunkeyReborn. Remove a game with the panel (Shared games) or `dellevel <number>`: its author keeps his copy.

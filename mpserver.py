@@ -13,7 +13,7 @@ Accounts (the "unique Funkey name") live in <datadir>/users.json.
 import os, json, re, threading, time, itertools, random, hashlib, hmac
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
-import gifts, levels, world
+import fairplay, gifts, levels, world
 
 BOT_ID = '1000'
 BOT_NAME = 'FunkeyBot'
@@ -475,8 +475,17 @@ class Session:
         try:
             text = html.unescape(st['data']); ET.fromstring(text)
             m = re.search(r'sid="(\d+)"', text[:2000]); nxt = str(int(m.group(1)) + 1) if m else '1'
-            text = re.sub(r'sid="\d+"', 'sid="%s"' % nxt, text, 1) if m else re.sub(r'<profile ', '<profile sid="%s" ' % nxt, text, 1)
-            open(os.path.join(s._pdir(), 'profile'), 'w', encoding='utf-8').write(text)
+            text = fairplay.with_sid(text, int(nxt))
+            path = os.path.join(s._pdir(), 'profile')
+            if fairplay.on(s.hub):
+                try:
+                    with open(path, encoding='utf-8') as f: old = f.read()
+                except OSError: old = None
+                ok, keep, why = fairplay.check(s.hub, s._pdir(), old, text)
+                if not ok:
+                    s.hub.log('fair play: save of', s.user['name'], 'refused -', why)
+                    text = fairplay.with_sid(keep, int(nxt) + 1)        # above the player's: his game loads it back
+            open(path, 'w', encoding='utf-8').write(text)
             s.plugin_reply(7, 0, xml('sp', v=nxt))
         except Exception as e:
             s.hub.log('mp: profile save failed', repr(e)); s.plugin_reply(7, 0, '<sp/>')

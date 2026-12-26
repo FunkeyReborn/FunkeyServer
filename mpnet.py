@@ -36,6 +36,10 @@ DEFAULTS = {
     'allow_guests': True,
     'whitelist': False,               # True: only names in "allowed" may log in
     'allowed': [],
+    'fair_play': False,               # anti-cheat (fairplay.py): a save that gains too much is refused
+    'fair_coins': 5000,
+    'fair_coconuts': 200,
+    'fair_items': 20,
     'banned_ips': [],
     'banned_names': [],
     'lan_discovery': True,
@@ -373,7 +377,7 @@ class NetServer:
         c = s.cfg
         if cmd in ('help', '?'):
             return ('list | kick <name> | ban <name|ip> | unban <name|ip> | banlist | motd <text> | name <text> | password <pw|off> | max <n>\n'
-                    'whitelist on|off|add <name>|remove <name>|list | guests on|off | info | stop\n'
+                    'whitelist on|off|add <name>|remove <name>|list | guests on|off | fairplay on|off | info | stop\n'
                     'levels (games made by the players) | dellevel <number>')
         if cmd == 'list':
             p = s.players()
@@ -389,6 +393,7 @@ class NetServer:
             if arg.isdigit() and 1 <= int(arg) <= 64: c['max_players'] = int(arg); c.save(); return 'max players: ' + arg
             return 'max <1-64>'
         if cmd == 'guests': c['allow_guests'] = arg.lower() == 'on'; c.save(); return 'guests ' + ('on' if c['allow_guests'] else 'off')
+        if cmd == 'fairplay': c['fair_play'] = arg.lower() == 'on'; c.save(); return 'fair play ' + ('on' if c['fair_play'] else 'off')
         if cmd == 'whitelist':
             w = arg.split(None, 1); sub = w[0].lower() if w else ''
             if sub in ('on', 'off'): c['whitelist'] = sub == 'on'; c.save(); return 'whitelist ' + sub
